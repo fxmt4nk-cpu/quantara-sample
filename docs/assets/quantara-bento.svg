@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="100%" role="img" aria-label="Quantara 4-Pillar Bento Grid Architecture">
+  <rect width="1200" height="400" rx="16" fill="#020617"/>
+
+  <!-- Card 1: Top-Left — Alpha Factory -->
+  <g transform="translate(20, 20)">
+    <rect width="570" height="170" rx="14" fill="#0E1223" stroke="#334155" stroke-width="1.2"/>
+    <rect x="24" y="24" width="40" height="40" rx="10" fill="#0F172A" stroke="#22C55E" stroke-width="1.2"/>
+    <!-- chart-bar SVG -->
+    <path d="M35 52 V44 M44 52 V36 M53 52 V40" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="80" y="42" font-family="Inter, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">1. Autonomous Alpha Factory</text>
+    <text x="80" y="62" font-family="JetBrains Mono, monospace" font-size="12" fill="#22C55E">WFO · CPCV · Monte Carlo · Sealed Holdout</text>
+    <text x="24" y="98" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">Generates hypotheses, compiles declarative JSON StrategySpecs, and runs</text>
+    <text x="24" y="118" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">purged walk-forward validation + 1,000-trial permutation placebo gates.</text>
+    <rect x="24" y="134" width="126" height="22" rx="6" fill="#0F172A" stroke="#1E293B"/>
+    <text x="34" y="149" font-family="JetBrains Mono, monospace" font-size="11" fill="#CBD5E1">quantara/factory/</text>
+  </g>
+
+  <!-- Card 2: Top-Right — Fortress Risk Firewall -->
+  <g transform="translate(610, 20)">
+    <rect width="570" height="170" rx="14" fill="#0E1223" stroke="#334155" stroke-width="1.2"/>
+    <rect x="24" y="24" width="40" height="40" rx="10" fill="#0F172A" stroke="#38BDF8" stroke-width="1.2"/>
+    <!-- shield SVG -->
+    <path d="M44 33 L54 37 V45 C54 51 49 55 44 57 C39 55 34 51 34 45 V37 Z" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M40 45 L43 48 L49 42" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="80" y="42" font-family="Inter, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">2. Fortress Risk Firewall</text>
+    <text x="80" y="62" font-family="JetBrains Mono, monospace" font-size="12" fill="#38BDF8">Dynamic % Sizing · Daily Loss · Kill-Switch</text>
+    <text x="24" y="98" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">Fail-closed pre-trade firewall enforcing equity-based risk sizing, 3% daily loss</text>
+    <text x="24" y="118" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">limits, 10% hard drawdown emergency stop, and persisted DB watermarks.</text>
+    <rect x="24" y="134" width="132" height="22" rx="6" fill="#0F172A" stroke="#1E293B"/>
+    <text x="34" y="149" font-family="JetBrains Mono, monospace" font-size="11" fill="#CBD5E1">quantara/fortress/</text>
+  </g>
+
+  <!-- Card 3: Bottom-Left — HAL-X Pre-Trade Sentinel -->
+  <g transform="translate(20, 210)">
+    <rect width="570" height="170" rx="14" fill="#0E1223" stroke="#334155" stroke-width="1.2"/>
+    <rect x="24" y="24" width="40" height="40" rx="10" fill="#0F172A" stroke="#38BDF8" stroke-width="1.2"/>
+    <!-- cpu / radar SVG -->
+    <circle cx="44" cy="44" r="9" fill="none" stroke="#38BDF8" stroke-width="2"/>
+    <circle cx="44" cy="44" r="3" fill="#22C55E"/>
+    <text x="80" y="42" font-family="Inter, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">3. HAL-X Pre-Trade Sentinel</text>
+    <text x="80" y="62" font-family="JetBrains Mono, monospace" font-size="12" fill="#38BDF8">&lt;150ms Execution Safety · Macro &amp; Spread Gate</text>
+    <text x="24" y="98" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">Scores spread anomalies, ForexFactory high-impact news proximity, and adverse</text>
+    <text x="24" y="118" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">selection risk; approves (1.0x), throttles (0.5x), or vetoes toxic setups.</text>
+    <rect x="24" y="134" width="150" height="22" rx="6" fill="#0F172A" stroke="#1E293B"/>
+    <text x="34" y="149" font-family="JetBrains Mono, monospace" font-size="11" fill="#CBD5E1">quantara/ai/halx_client</text>
+  </g>
+
+  <!-- Card 4: Bottom-Right — Dual-Node Execution & Control -->
+  <g transform="translate(610, 210)">
+    <rect width="570" height="170" rx="14" fill="#0E1223" stroke="#334155" stroke-width="1.2"/>
+    <rect x="24" y="24" width="40" height="40" rx="10" fill="#0F172A" stroke="#22C55E" stroke-width="1.2"/>
+    <!-- network nodes SVG -->
+    <circle cx="36" cy="44" r="3.5" fill="#22C55E"/>
+    <circle cx="52" cy="37" r="3.5" fill="#38BDF8"/>
+    <circle cx="52" cy="51" r="3.5" fill="#38BDF8"/>
+    <path d="M39.5 42.5 L48.5 38.5 M39.5 45.5 L48.5 49.5" stroke="#94A3B8" stroke-width="1.8"/>
+    <text x="80" y="42" font-family="Inter, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">4. MT5 / Paper Execution &amp; Ops</text>
+    <text x="80" y="62" font-family="JetBrains Mono, monospace" font-size="12" fill="#22C55E">ADR-23 Air-Gap · Telegram HITL · Postgres</text>
+    <text x="24" y="98" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">Executes causal M5/M15/H1 signals across Paper Forward Soak and Wine MT5</text>
+    <text x="24" y="118" font-family="Inter, sans-serif" font-size="13.5" fill="#94A3B8">REST bridge with live Telegram Admin alerts, Discord verdicts, and journaling.</text>
+    <rect x="24" y="134" width="194" height="22" rx="6" fill="#0F172A" stroke="#1E293B"/>
+    <text x="34" y="149" font-family="JetBrains Mono, monospace" font-size="11" fill="#CBD5E1">quantara/trading/ &amp; control/</text>
+  </g>
+</svg>

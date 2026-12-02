@@ -1,0 +1,64 @@
+{
+  "schema_version": "strategy-spec/1",
+  "strategy_key": "eurusd_london_breakout",
+  "hypothesis_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "hypothesis_lineage_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+  "universe": {
+    "instruments": ["EUR/USD"],
+    "timeframes": ["M15"],
+    "allowed_sides": ["long"]
+  },
+  "inputs": [
+    {
+      "id": "donchian_val",
+      "feature": "donchian@1.0.0",
+      "series": "ohlcv",
+      "params": {"period": "20"}
+    },
+    {
+      "id": "atr_val",
+      "feature": "atr@1.0.0",
+      "series": "ohlcv",
+      "params": {"period": "14"}
+    }
+  ],
+  "entry": {
+    "condition": {
+      "op": "cross_above",
+      "a": "close",
+      "b": "donchian_val.upper",
+      "lag": 1
+    }
+  },
+  "exit": {
+    "signal": {
+      "op": "cross_below",
+      "a": "close",
+      "b": "donchian_val.lower",
+      "lag": 1
+    },
+    "stop": {
+      "type": "atr_multiple",
+      "k": "2.0",
+      "atr_id": "atr_val"
+    },
+    "target_r": "2.0",
+    "time_stop_bars": 32
+  },
+  "execution": {
+    "template": "standard_single_order@1",
+    "intrabar_policy": "pessimistic"
+  },
+  "risk_and_sizing": {
+    "sizing_model": "fixed_fractional@1",
+    "risk_fraction": "0.01",
+    "max_volume_participation_pct": "0.02"
+  },
+  "parameters": {
+    "donch_period": "20",
+    "atr_period": "14",
+    "stop_atr_k": "2.0",
+    "target_r": "2.0",
+    "time_stop_bars": 32
+  }
+}

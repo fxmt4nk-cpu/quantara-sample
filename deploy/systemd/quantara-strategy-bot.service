@@ -1,0 +1,31 @@
+[Unit]
+Description=Quantara Alpha Factory Strategy Telegram Bot (@quantara2_bot)
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/quantara
+Environment="PYTHONPATH=/opt/quantara:/opt/quantara/src"
+EnvironmentFile=-/opt/quantara/.env
+
+# Code identity & startup commit audit
+ExecStartPre=/bin/sh -c 'echo "[$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)] Starting $(systemd-escape --unescape %%n) at commit $(git -C /opt/quantara rev-parse HEAD 2>/dev/null || echo unknown)"'
+
+ExecStart=/opt/quantara/.venv-host/bin/python3 scripts/run_strategy_bot.py
+
+Restart=on-failure
+RestartSec=5s
+
+# Resource limits
+LimitNOFILE=65536
+MemoryHigh=1000M
+MemoryMax=1500M
+CPUQuota=100%
+
+# Logging
+StandardOutput=append:/opt/quantara/log/strategy_bot.log
+StandardError=append:/opt/quantara/log/strategy_bot.log
+
+[Install]
+WantedBy=default.target

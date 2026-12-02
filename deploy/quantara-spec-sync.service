@@ -1,0 +1,13 @@
+[Unit]
+Description=Quantara ADR-23 Pull-Sync Strategy Specs Bridge
+After=network.target
+
+[Service]
+Type=oneshot
+User=jay
+Group=jay
+WorkingDirectory=/opt/quantara
+Environment="PYTHONPATH=/opt/quantara/src"
+ExecStart=/opt/quantara/.venv/bin/python /opt/quantara/scripts/sync_strategy_specs.py
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,14 @@
+# Logrotate configuration for Quantara Research Node Daemons
+# Install location: /etc/logrotate.d/quantara-logs
+# Run verification with: logrotate -d /etc/logrotate.d/quantara-logs
+
+/opt/quantara/log/*.log {
+    daily
+    missingok
+    rotate 7
+    compress
+    delaycompress
+    notifempty
+    copytruncate
+    maxsize 50M
+}

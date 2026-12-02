@@ -1,0 +1,43 @@
+{
+  "scope_id": "6c14748b-5c46-4df4-ad98-49deebb9daac",
+  "target_asset_classes": [
+    "FOREX",
+    "METALS",
+    "CRYPTO"
+  ],
+  "allowed_instruments": [
+    "AUD/USD",
+    "BTC/USD",
+    "ETH/USD",
+    "EUR/USD",
+    "GBP/USD",
+    "USD/CAD",
+    "USD/JPY",
+    "XAU/USD"
+  ],
+  "allowed_themes": [
+    "ASIAN_LIMIT_FADE",
+    "ASIAN_RANGE_MEAN_REVERSION",
+    "CARRY_VOL_REGIME",
+    "LONDON_OPEN_LIQUIDITY_SWEEP",
+    "MTF_TREND_CONTINUATION",
+    "SWEEP_BREAK",
+    "TREND_PULLBACK",
+    "VOLATILITY_EXPANSION"
+  ],
+  "allowed_timeframes": [
+    "H1",
+    "M15",
+    "M5"
+  ],
+  "max_promotions_per_day": 5,
+  "max_parameters": 8,
+  "max_search_budget": 50,
+  "valid_until": "2026-12-22T04:23:53.803888+00:00",
+  "git_commit": "fa3cbc4fdb5a1d3a5c8653f675f0f09f8124e489",
+  "signer_id": "Jay (Founder & CIO)",
+  "canonical_payload": "scope_id=6c14748b-5c46-4df4-ad98-49deebb9daac|target_asset_classes=CRYPTO,FOREX,METALS|allowed_instruments=AUD/USD,BTC/USD,ETH/USD,EUR/USD,GBP/USD,USD/CAD,USD/JPY,XAU/USD|allowed_themes=ASIAN_LIMIT_FADE,ASIAN_RANGE_MEAN_REVERSION,CARRY_VOL_REGIME,LONDON_OPEN_LIQUIDITY_SWEEP,MTF_TREND_CONTINUATION,SWEEP_BREAK,TREND_PULLBACK,VOLATILITY_EXPANSION|allowed_timeframes=H1,M15,M5|max_promotions_per_day=5|max_parameters=8|max_search_budget=50|valid_until=2026-12-22T04:23:53.803888+00:00|git_commit=fa3cbc4fdb5a1d3a5c8653f675f0f09f8124e489|signer_id=Jay (Founder & CIO)",
+  "scope_signature": "eaa03ff3fea381445f468f471fd18352f163ea7ad40eabe11232e1ce0c6b4322",
+  "signed_at": "2026-11-22T04:23:53.807310+00:00",
+  "founder_authorized": true
+}

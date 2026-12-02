@@ -1,0 +1,78 @@
+{
+  "schema_version": "strategy-spec/1",
+  "strategy_key": "macro_gold_liquidity_squeeze_xauusd",
+  "hypothesis_id": "b3333333-3333-4000-8000-000000000001",
+  "hypothesis_lineage_id": "b3333333-3333-4000-8000-000000000002",
+  "universe": {
+    "instruments": ["XAU/USD"],
+    "timeframes": ["M15"],
+    "allowed_sides": ["long"]
+  },
+  "inputs": [
+    {
+      "id": "rsi_val",
+      "feature": "rsi@1.0.0",
+      "series": "close",
+      "params": {"period": "14"}
+    },
+    {
+      "id": "bollinger",
+      "feature": "bollinger@1.0.0",
+      "series": "close",
+      "params": {"period": "48", "k": "2.5"}
+    },
+    {
+      "id": "atr_val",
+      "feature": "atr@1.0.0",
+      "series": "ohlcv",
+      "params": {"period": "14"}
+    }
+  ],
+  "entry": {
+    "condition": {
+      "op": "cross_below",
+      "a": "rsi_val",
+      "b": "25",
+      "lag": 0
+    },
+    "filters": [
+      {
+        "op": "lt",
+        "a": "close",
+        "b": "bollinger.lower",
+        "lag": 0
+      }
+    ]
+  },
+  "exit": {
+    "stop": {
+      "type": "atr_multiple",
+      "atr_id": "atr_val",
+      "k": "2.0"
+    },
+    "signal": {
+      "op": "cross_above",
+      "a": "close",
+      "b": "bollinger.middle",
+      "lag": 0
+    },
+    "time_stop_bars": 24
+  },
+  "execution": {
+    "template": "standard_single_order@1",
+    "intrabar_policy": "pessimistic"
+  },
+  "risk_and_sizing": {
+    "sizing_model": "fixed_fractional@1",
+    "risk_fraction": "0.01",
+    "max_volume_participation_pct": "0.02"
+  },
+  "parameters": {
+    "rsi_period": "14",
+    "rsi_threshold": "25",
+    "bb_period": "48",
+    "bb_k": "2.5",
+    "stop_atr_k": "2.0",
+    "time_stop_bars": 24
+  }
+}

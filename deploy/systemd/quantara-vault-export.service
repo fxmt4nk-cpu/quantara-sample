@@ -1,0 +1,17 @@
+[Unit]
+Description=Quantara Read-Only Obsidian Vault Exporter
+Documentation=file:///opt/quantara/docs/runbooks/obsidian_vault.md
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/quantara
+Environment="PYTHONPATH=/opt/quantara:/opt/quantara/src"
+EnvironmentFile=-/home/quantara/.config/quantara/research.env
+EnvironmentFile=-/home/quantara/.config/quantara/vault.env
+ExecStart=/opt/quantara/.venv-host/bin/python3 scripts/export_obsidian_notes.py --once
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

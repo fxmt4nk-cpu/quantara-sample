@@ -1,0 +1,92 @@
+{
+  "entry": {
+    "condition": {
+      "a": "fvg_val.is_fvg",
+      "b": "1",
+      "lag": 0,
+      "op": "eq"
+    },
+    "filters": [
+      {
+        "a": "kz_val.is_kill_zone",
+        "b": "1",
+        "lag": 0,
+        "op": "eq"
+      }
+    ]
+  },
+  "execution": {
+    "intrabar_policy": "pessimistic",
+    "template": "standard_single_order@1"
+  },
+  "exit": {
+    "signal": {
+      "a": "fvg_val.is_fvg",
+      "b": "-1",
+      "lag": 0,
+      "op": "eq"
+    },
+    "stop": {
+      "atr_id": null,
+      "breakeven_at_r": "1.0",
+      "buffer_ticks": 50,
+      "k": "1.0",
+      "lookback_bars": 8,
+      "type": "swing_extreme"
+    },
+    "time_stop_bars": 24
+  },
+  "hypothesis_id": "c1a9382f-5b12-4f32-8431-7b0a72cd9101",
+  "hypothesis_lineage_id": "84e2a912-3c11-482a-9214-419b38ec2102",
+  "inputs": [
+    {
+      "feature": "fvg@1.0.0",
+      "id": "fvg_val",
+      "params": {
+        "min_gap_pts": "0"
+      },
+      "series": "ohlcv"
+    },
+    {
+      "feature": "atr@1.0.0",
+      "id": "atr_val",
+      "params": {
+        "period": "14"
+      },
+      "series": "ohlcv"
+    },
+    {
+      "feature": "kill_zone@1.0.0",
+      "id": "kz_val",
+      "params": {
+        "session": "silver_bullet"
+      },
+      "series": "timestamps"
+    }
+  ],
+  "parameters": {
+    "atr_period": "14",
+    "min_gap_pts": "0",
+    "stop_atr_k": "1.5",
+    "time_stop_bars": 24,
+    "use_kill_zone": "True"
+  },
+  "risk_and_sizing": {
+    "max_volume_participation_pct": "0.02",
+    "risk_fraction": "0.01",
+    "sizing_model": "fixed_fractional@1"
+  },
+  "schema_version": "strategy-spec/2",
+  "strategy_key": "ny_silverbullet_btcusd",
+  "universe": {
+    "allowed_sides": [
+      "long"
+    ],
+    "instruments": [
+      "BTC/USD"
+    ],
+    "timeframes": [
+      "15m"
+    ]
+  }
+}

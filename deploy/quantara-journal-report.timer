@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Quantara's daily execution-journal report at 23:11 IST
+
+[Timer]
+OnCalendar=*-*-* 17:41:00 UTC
+Persistent=true
+Unit=quantara-journal-report.service
+
+[Install]
+WantedBy=timers.target

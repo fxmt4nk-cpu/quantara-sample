@@ -1,0 +1,513 @@
+{
+  "ai_asian_range_limit_fade__xau_usd": {
+    "account": "ACC-PAPER",
+    "archetype": "heuristic",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-11-16T08:01:30.821044+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "ai_asian_range_limit_fade__xau_usd",
+    "timeframe": "M15"
+  },
+  "arlf_btcusd_long": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "BTC/USD",
+    "enrolled_at": "2026-10-31T21:36:26.536376+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "rr": 2.0,
+    "side": "LONG",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_btcusd_long"
+  },
+  "arlf_btcusd_short": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "BTC/USD",
+    "enrolled_at": "2026-10-31T21:36:26.536577+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "rr": 2.0,
+    "side": "SHORT",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_btcusd_short"
+  },
+  "arlf_eurusd_long": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-10-31T19:21:00.000000+00:00",
+    "enrolled_by": "Founder_Direct_Enroll_PinePort",
+    "rr": 2.0,
+    "side": "LONG",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_eurusd_long"
+  },
+  "arlf_eurusd_short": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-10-31T19:21:00.000000+00:00",
+    "enrolled_by": "Founder_Direct_Enroll_PinePort",
+    "rr": 2.0,
+    "side": "SHORT",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_eurusd_short"
+  },
+  "arlf_gbpusd_long": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "GBP/USD",
+    "enrolled_at": "2026-10-31T21:36:26.535816+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "rr": 2.0,
+    "side": "LONG",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_gbpusd_long"
+  },
+  "arlf_gbpusd_short": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "GBP/USD",
+    "enrolled_at": "2026-10-31T21:36:26.535882+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "rr": 2.0,
+    "side": "SHORT",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_gbpusd_short"
+  },
+  "arlf_usdjpy_long": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "USD/JPY",
+    "enrolled_at": "2026-10-31T21:36:26.536084+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "rr": 2.0,
+    "side": "LONG",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_usdjpy_long"
+  },
+  "arlf_usdjpy_short": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "USD/JPY",
+    "enrolled_at": "2026-10-31T21:36:26.536095+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "rr": 2.0,
+    "side": "SHORT",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_usdjpy_short"
+  },
+  "arlf_xauusd_long": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-10-31T19:21:00.000000+00:00",
+    "enrolled_by": "Founder_Direct_Enroll_PinePort",
+    "rr": 2.0,
+    "side": "LONG",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_xauusd_long"
+  },
+  "arlf_xauusd_short": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-10-31T19:21:00.000000+00:00",
+    "enrolled_by": "Founder_Direct_Enroll_PinePort",
+    "rr": 2.0,
+    "side": "SHORT",
+    "status": "ACTIVE",
+    "strategy_key": "arlf_xauusd_short"
+  },
+  "asian_reversion_eurusd": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_bb_rsi",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-10-29T18:35:20.092213+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "live_account": "QUANTARA_PERSONAL_VANTAGE",
+    "live_account_id": "c0000000-0000-4000-8000-000000000001",
+    "live_enrolled_at": "2026-11-12T10:38:45Z",
+    "live_enrolled_by": "Founder_Live_Activation",
+    "live_status": "ACTIVE",
+    "status": "ACTIVE",
+    "strategy_key": "asian_reversion_eurusd"
+  },
+  "asian_reversion_gbpusd": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_bb_rsi",
+    "asset": "GBP/USD",
+    "enrolled_at": "2026-10-29T18:35:20.092838+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "status": "ACTIVE",
+    "strategy_key": "asian_reversion_gbpusd"
+  },
+  "asian_reversion_usdjpy": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_bb_rsi",
+    "asset": "USD/JPY",
+    "enrolled_at": "2026-10-29T18:35:20.091590+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "live_account": "QUANTARA_PERSONAL_VANTAGE",
+    "live_account_id": "c0000000-0000-4000-8000-000000000001",
+    "live_enrolled_at": "2026-11-12T10:38:45Z",
+    "live_enrolled_by": "Founder_Live_Activation",
+    "live_status": "ACTIVE",
+    "status": "ACTIVE",
+    "strategy_key": "asian_reversion_usdjpy"
+  },
+  "eurusd_london_breakout": {
+    "account": "ACC-PAPER",
+    "archetype": "heuristic",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-11-16T08:01:30.820971+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "eurusd_london_breakout",
+    "timeframe": "M15"
+  },
+  "london_orb_eurusd": {
+    "account": "ACC-PAPER",
+    "archetype": "london_orb",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-10-29T18:35:20.093426+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "status": "ACTIVE",
+    "strategy_key": "london_orb_eurusd"
+  },
+  "london_orb_gbpusd": {
+    "account": "ACC-PAPER",
+    "archetype": "london_orb",
+    "asset": "GBP/USD",
+    "enrolled_at": "2026-10-29T18:35:20.093810+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "live_account": "QUANTARA_PERSONAL_VANTAGE",
+    "live_account_id": "c0000000-0000-4000-8000-000000000001",
+    "live_enrolled_at": "2026-11-12T10:38:45Z",
+    "live_enrolled_by": "Founder_Live_Activation",
+    "live_status": "ACTIVE",
+    "status": "ACTIVE",
+    "strategy_key": "london_orb_gbpusd"
+  },
+  "macro_gold_cross_breakout_xauusd": {
+    "account": "ACC-PAPER",
+    "archetype": "donchian_breakout_macro",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-11-16T05:00:00.000000+00:00",
+    "enrolled_by": "Macro_Cross_Asset_Engine",
+    "status": "ACTIVE",
+    "strategy_key": "macro_gold_cross_breakout_xauusd",
+    "timeframe": "H1"
+  },
+  "macro_gold_liquidity_squeeze_xauusd": {
+    "account": "ACC-PAPER",
+    "archetype": "liquidity_squeeze_mean_reversion",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-11-16T05:00:00.000000+00:00",
+    "enrolled_by": "Macro_Cross_Asset_Engine",
+    "status": "ACTIVE",
+    "strategy_key": "macro_gold_liquidity_squeeze_xauusd",
+    "timeframe": "M15"
+  },
+  "macro_usdjpy_yield_carry_usdjpy": {
+    "account": "ACC-PAPER",
+    "archetype": "carry_yield_skew",
+    "asset": "USD/JPY",
+    "enrolled_at": "2026-11-16T05:00:00.000000+00:00",
+    "enrolled_by": "Macro_Cross_Asset_Engine",
+    "status": "ACTIVE",
+    "strategy_key": "macro_usdjpy_yield_carry_usdjpy",
+    "timeframe": "H1"
+  },
+  "mtf_consensus_btc_usd": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_consensus",
+    "asset": "BTC/USD",
+    "enrolled_at": "2026-11-17T12:42:44.542363+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "mtf_consensus_btc_usd",
+    "timeframe": "M15"
+  },
+  "mtf_consensus_eth_usd": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_consensus",
+    "asset": "ETH/USD",
+    "enrolled_at": "2026-11-17T12:42:44.542371+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "mtf_consensus_eth_usd",
+    "timeframe": "M15"
+  },
+  "mtf_consensus_eur_usd": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_consensus",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-11-17T12:42:44.542291+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "mtf_consensus_eur_usd",
+    "timeframe": "M15"
+  },
+  "mtf_consensus_gbp_usd": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_consensus",
+    "asset": "GBP/USD",
+    "enrolled_at": "2026-11-17T12:42:44.542334+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "mtf_consensus_gbp_usd",
+    "timeframe": "M15"
+  },
+  "mtf_consensus_usd_jpy": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_consensus",
+    "asset": "USD/JPY",
+    "enrolled_at": "2026-11-17T12:42:44.542345+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "mtf_consensus_usd_jpy",
+    "timeframe": "M15"
+  },
+  "mtf_consensus_xau_usd": {
+    "account": "ACC-PAPER",
+    "archetype": "mtf_consensus",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-11-17T12:42:44.542354+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "mtf_consensus_xau_usd",
+    "timeframe": "M15"
+  },
+  "ny_silverbullet_btcusd": {
+    "account": "ACC-PAPER",
+    "archetype": "silver_bullet",
+    "asset": "BTC/USD",
+    "enrolled_at": "2026-10-31T17:25:00.000000+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "status": "ACTIVE",
+    "strategy_key": "ny_silverbullet_btcusd"
+  },
+  "ny_silverbullet_eurusd": {
+    "account": "ACC-PAPER",
+    "archetype": "silver_bullet",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-10-29T18:35:20.094651+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "live_account": "QUANTARA_PERSONAL_VANTAGE",
+    "live_account_id": "c0000000-0000-4000-8000-000000000001",
+    "live_enrolled_at": "2026-11-12T10:38:45Z",
+    "live_enrolled_by": "Founder_Live_Activation",
+    "live_status": "ACTIVE",
+    "status": "ACTIVE",
+    "strategy_key": "ny_silverbullet_eurusd"
+  },
+  "ny_silverbullet_xauusd": {
+    "account": "ACC-PAPER",
+    "archetype": "silver_bullet",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-10-29T18:35:20.095214+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "status": "ACTIVE",
+    "strategy_key": "ny_silverbullet_xauusd"
+  },
+  "prometheus_asian_range_limit_fade": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-11-01T05:34:58.265937+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "status": "ACTIVE",
+    "strategy_key": "prometheus_asian_range_limit_fade"
+  },
+  "prometheus_asian_range_limit_fade__": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-11-01T02:40:39.198286+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "status": "ACTIVE",
+    "strategy_key": "prometheus_asian_range_limit_fade__"
+  },
+  "prometheus_asian_range_limit_fade_eur_u": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-11-01T01:19:22.948046+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "holdout_sharpe": "1.10",
+    "rr": 2.0,
+    "status": "ACTIVE",
+    "strategy_key": "prometheus_asian_range_limit_fade_eur_u",
+    "test_sharpe": "1.35",
+    "test_trades": 18
+  },
+  "prometheus_asian_range_limit_fade_gbp_u": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "GBP/USD",
+    "enrolled_at": "2026-11-01T02:23:11.942849+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "status": "ACTIVE",
+    "strategy_key": "prometheus_asian_range_limit_fade_gbp_u"
+  },
+  "prometheus_asian_range_limit_fade_xau_u": {
+    "account": "ACC-PAPER",
+    "archetype": "asian_range_limit_fade",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-11-01T04:31:12.174385+00:00",
+    "enrolled_by": "Founder_Bypass_Direct_Enroll",
+    "status": "ACTIVE",
+    "strategy_key": "prometheus_asian_range_limit_fade_xau_u"
+  },
+  "prometheus_asian_range_mean_reversi": {
+    "account": "ACC-PAPER",
+    "archetype": "heuristic",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-11-16T08:01:30.821034+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "prometheus_asian_range_mean_reversi",
+    "timeframe": "M15"
+  },
+  "prometheus_asian_range_mean_reversion_e": {
+    "account": "ACC-PAPER",
+    "archetype": "heuristic",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-11-16T08:01:30.821054+00:00",
+    "enrolled_by": "Automated_Registry_Sync",
+    "status": "ACTIVE",
+    "strategy_key": "prometheus_asian_range_mean_reversion_e",
+    "timeframe": "M15"
+  },
+  "scraped_ema520015_v17_btcusd": {
+    "account": "ACC-PAPER",
+    "archetype": "ema_cross",
+    "asset": "BTC/USD",
+    "enrolled_at": "2026-11-16T03:30:00.000000+00:00",
+    "enrolled_by": "Strategy_Crawler_Promotion",
+    "status": "ACTIVE",
+    "strategy_key": "scraped_ema520015_v17_btcusd"
+  },
+  "scraped_fakebuy_xauusd": {
+    "account": "ACC-PAPER",
+    "archetype": "rsi_reversion",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-11-16T03:30:00.000000+00:00",
+    "enrolled_by": "Strategy_Crawler_Promotion",
+    "status": "ACTIVE",
+    "strategy_key": "scraped_fakebuy_xauusd"
+  },
+  "sweep_break_btcusd": {
+    "account": "ACC-PAPER",
+    "archetype": "sweep_break",
+    "asset": "BTC/USD",
+    "enrolled_at": "2026-10-31T17:25:00.000000+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "status": "ACTIVE",
+    "strategy_key": "sweep_break_btcusd"
+  },
+  "sweep_break_eurusd": {
+    "account": "ACC-PAPER",
+    "archetype": "sweep_break",
+    "asset": "EUR/USD",
+    "enrolled_at": "2026-10-31T17:25:00.000000+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "status": "ACTIVE",
+    "strategy_key": "sweep_break_eurusd"
+  },
+  "sweep_break_xauusd": {
+    "account": "ACC-PAPER",
+    "archetype": "sweep_break",
+    "asset": "XAU/USD",
+    "enrolled_at": "2026-10-29T18:35:20.095773+00:00",
+    "enrolled_by": "Sentinel_Fleet_Orchestrator",
+    "live_account": "QUANTARA_PERSONAL_VANTAGE",
+    "live_account_id": "c0000000-0000-4000-8000-000000000001",
+    "live_enrolled_at": "2026-11-12T10:38:45Z",
+    "live_enrolled_by": "Founder_Live_Activation",
+    "live_status": "ACTIVE",
+    "status": "ACTIVE",
+    "strategy_key": "sweep_break_xauusd"
+  },
+  "promoted_dogfood_43e6ecde": {
+    "strategy_key": "promoted_dogfood_43e6ecde",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027071+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  },
+  "promoted_dogfood_f00b93ce": {
+    "strategy_key": "promoted_dogfood_f00b93ce",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027109+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  },
+  "promoted_dogfood_628d8434": {
+    "strategy_key": "promoted_dogfood_628d8434",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027128+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  },
+  "promoted_dogfood_26b3ca38": {
+    "strategy_key": "promoted_dogfood_26b3ca38",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027135+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  },
+  "promoted_dogfood_21385e37": {
+    "strategy_key": "promoted_dogfood_21385e37",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027144+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  },
+  "promoted_dogfood_314fa978": {
+    "strategy_key": "promoted_dogfood_314fa978",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027150+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  },
+  "promoted_dogfood_cc896ce2": {
+    "strategy_key": "promoted_dogfood_cc896ce2",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027155+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  },
+  "promoted_dogfood_7e336e81": {
+    "strategy_key": "promoted_dogfood_7e336e81",
+    "account": "ACC-PAPER",
+    "enrolled_by": "Automated_Registry_Sync",
+    "enrolled_at": "2026-11-21T09:20:23.027160+00:00",
+    "status": "ACTIVE",
+    "asset": "EUR/USD",
+    "archetype": "heuristic",
+    "timeframe": "M15"
+  }
+}

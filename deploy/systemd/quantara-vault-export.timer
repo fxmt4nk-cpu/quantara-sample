@@ -1,0 +1,11 @@
+[Unit]
+Description=Quantara Obsidian Vault Periodic Exporter Timer
+Documentation=file:///opt/quantara/docs/runbooks/obsidian_vault.md
+
+[Timer]
+OnCalendar=*:0/30
+RandomizedDelaySec=2min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

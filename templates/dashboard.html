@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quantara Terminal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.0.1/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <style>
+    /* ─── Base & custom scrollbar ─── */
+    :root {
+      --bg:       #090d16;
+      --surface:  #0f1629;
+      --border:   #1e2d4a;
+      --accent:   #3b82f6;
+      --profit:   #10b981;
+      --loss:     #f43f5e;
+      --warn:     #f59e0b;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+    }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
+
+    ::-webkit-scrollbar            { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track      { background: var(--bg); }
+    ::-webkit-scrollbar-thumb      { background: var(--border); border-radius: 2px; }
+    ::-webkit-scrollbar-thumb:hover{ background: var(--muted); }
+
+    /* ─── Gauge SVG ─── */
+    .gauge-arc-bg   { stroke: #1e2d4a; fill: none; }
+    .gauge-arc-fill { fill: none; stroke-linecap: round; transition: stroke-dasharray .6s cubic-bezier(.4,0,.2,1), stroke .4s; }
+
+    /* ─── Keyframes ─── */
+    @keyframes flash-profit { 0%,100%{ background:transparent } 50%{ background:rgba(16,185,129,.18) } }
+    @keyframes flash-loss   { 0%,100%{ background:transparent } 50%{ background:rgba(244, 63, 94,.18) } }
+    @keyframes slide-in     { from{ transform:translateX(110%) } to{ transform:translateX(0) } }
+    @keyframes fade-out     { from{ opacity:1 } to{ opacity:0; pointer-events:none } }
+    @keyframes pulse-dot    { 0%,100%{ opacity:1 } 50%{ opacity:.4 } }
+    @keyframes skeleton     { 0%,100%{ opacity:.4 } 50%{ opacity:.7 } }
+
+    .flash-profit{ animation: flash-profit .6s ease; }
+    .flash-loss  { animation: flash-loss .6s ease; }
+    .pulse-dot   { animation: pulse-dot 1.5s ease-in-out infinite; }
+    .skeleton    { animation: skeleton 1.4s ease-in-out infinite; background: var(--border); border-radius: 4px; }
+
+    /* ─── Toast ─── */
+    #toast-container { position:fixed; top:64px; right:12px; z-index:9999; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+    .toast {
+      pointer-events: auto;
+      min-width: 280px; max-width: 360px;
+      padding: 12px 16px; border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex; align-items: flex-start; gap: 10px;
+      animation: slide-in .3s ease;
+      font-size: 13px; line-height: 1.4;
+    }
+    .toast.dismissing { animation: fade-out .4s ease forwards; }
+    .toast-info     { border-left: 3px solid var(--accent); }
+    .toast-warning  { border-left: 3px solid var(--warn); }
+    .toast-critical { border-left: 3px solid var(--loss); background: #1a0d14; }
+
+    /* ─── Modal ─── */
+    #modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 10000;
+      background: rgba(9,13,22,.82); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center;
+    }
+    #modal-overlay.open { display: flex; }
+    #modal-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px; max-width: 460px; width: 90%; }
+
+    /* ─── Tab nav mobile ─── */
+    #tab-nav { display:none; }
+    @media (max-width: 767px) {
+      #tab-nav { display: flex; }
+      #desktop-layout { display: none !important; }
+      #mobile-layout  { display: flex !important; }
+    }
+    @media (min-width: 768px) {
+      #tab-nav        { display: none !important; }
+      #desktop-layout { display: grid !important; }
+      #mobile-layout  { display: none !important; }
+    }
+
+    /* ─── Chart container ─── */
+    #chart-container, #chart-container-mobile { position:relative; width:100%; }
+
+    /* ─── Number transition ─── */
+    .num { transition: color .2s; }
+
+    /* ─── Custom select ─── */
+    select { appearance: none; -webkit-appearance: none; }
+    select option { background: #0f1629; color: #e2e8f0; }
+
+    /* ─── Blotter table ─── */
+    .blotter-row td { padding: 6px 8px; font-size: 11px; font-family: ui-monospace, monospace; border-bottom: 1px solid #1e2d4a22; white-space: nowrap; }
+    .blotter-row:hover { background: rgba(59,130,246,.06); }
+    .blotter-row.flash-profit td:first-child { animation: flash-profit .6s; }
+    .blotter-row.flash-loss   td:first-child { animation: flash-loss .6s; }
+
+    /* ─── Fleet card ─── */
+    .fleet-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 11px; }
+
+    /* ─── Risk pulse bar ─── */
+    #risk-pulse-bar { border-top: 1px solid var(--border); }
+
+    /* ─── Emergency btn sizing ─── */
+    .emergency-btn { min-height: 44px; min-width: 44px; }
+
+    /* ─── Sidebar metric ─── */
+    .metric-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #1e2d4a44; font-size: 12px; }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-val { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 600; }
+
+    /* ─── Status badge ─── */
+    .badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
+    .badge-blue    { background:#1e3a5f; color:#60a5fa; border:1px solid #2563eb44; }
+    .badge-emerald { background:#064e3b; color:#34d399; border:1px solid #10b98144; }
+    .badge-amber   { background:#451a03; color:#fbbf24; border:1px solid #d9770644; }
+    .badge-rose    { background:#4c0519; color:#fb7185; border:1px solid #f43f5e44; }
+    .badge-muted   { background:#1e293b; color:#64748b; border:1px solid #33415544; }
+
+    /* ─── Separator ─── */
+    .section-title { font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+<!-- ═══════════════════════════════════════════════════════════ HEADER ══ -->
+<header style="background:var(--surface);border-bottom:1px solid var(--border);"
+        class="flex items-center justify-between px-3 md:px-4 h-12 shrink-0 z-50">
+
+  <!-- Left: Logo + Symbol selector + TF buttons -->
+  <div class="flex items-center gap-2 md:gap-3 min-w-0">
+    <!-- Logo -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <polygon points="12,2 22,20 2,20" fill="#3b82f6" opacity=".9"/>
+        <polygon points="12,7 18,18 6,18"  fill="#090d16"/>
+      </svg>
+      <span class="font-bold text-sm tracking-widest text-blue-400 hidden sm:block">QUANTARA</span>
+    </div>
+
+    <!-- Symbol selector -->
+    <div class="relative flex items-center">
+      <select id="symbol-select"
+              class="pl-2 pr-6 py-1 text-xs font-mono font-bold rounded-md cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-500"
+              style="background:#131c30;border:1px solid var(--border);color:var(--text);">
+        <option value="BTCUSDT">BTCUSDT</option>
+        <option value="ETHUSDT">ETHUSDT</option>
+        <option value="XAUUSD">XAUUSD</option>
+        <option value="EURUSD">EURUSD</option>
+        <option value="GBPUSD">GBPUSD</option>
+      </select>
+      <span class="absolute right-2 pointer-events-none" style="color:var(--muted);">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M1 3l4 4 4-4"/></svg>
+      </span>
+    </div>
+
+    <!-- Timeframe buttons -->
+    <div id="tf-buttons" class="hidden sm:flex gap-1">
+      <!-- rendered by JS -->
+    </div>
+  </div>
+
+  <!-- Right: Status indicators -->
+  <div class="flex items-center gap-2 md:gap-3 shrink-0">
+    <!-- Emergency killed badge -->
+    <span id="killed-badge" class="badge badge-rose hidden">⚡ KILLED</span>
+    <!-- Latency -->
+    <span class="hidden sm:flex items-center gap-1 text-xs font-mono" style="color:var(--muted);">
+      <span id="latency-val">—</span>ms
+    </span>
+    <!-- Connection dot + label -->
+    <div class="flex items-center gap-1.5">
+      <div id="conn-dot" class="w-2.5 h-2.5 rounded-full" style="background:var(--muted);"></div>
+      <span id="conn-label" class="text-xs font-bold" style="color:var(--muted);">INIT</span>
+    </div>
+    <!-- Clock -->
+    <span id="clock" class="hidden md:block text-xs font-mono" style="color:var(--muted);"></span>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════════ DESKTOP LAYOUT (grid) ══ -->
+<div id="desktop-layout"
+     style="display:none;flex:1;overflow:hidden;grid-template-columns:220px 1fr 260px;grid-template-rows:1fr auto;"
+     class="gap-0">
+
+  <!-- ── LEFT SIDEBAR ─────────────────────────────────────────────────── -->
+  <aside style="background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;"
+         class="flex flex-col p-3 gap-4">
+
+    <!-- Account -->
+    <div>
+      <div class="section-title">Account</div>
+      <div class="metric-row"><span style="color:var(--muted);">Balance</span><span id="d-balance" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Equity</span><span id="d-equity"  class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Margin</span><span id="d-margin"  class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Free Margin</span><span id="d-free-margin" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Margin Lvl</span><span id="d-margin-lvl" class="metric-val num">—</span></div>
+    </div>
+
+    <!-- Drawdown gauge -->
+    <div class="flex flex-col items-center gap-1">
+      <div class="section-title self-start">Drawdown</div>
+      <div id="dd-gauge-wrap" class="relative flex items-center justify-center" style="width:120px;height:90px;">
+        <svg width="120" height="90" viewBox="0 0 120 90">
+          <!-- bg arc: half-circle, r=46, cx=60, cy=66 -->
+          <path d="M14,66 A46,46 0 0,1 106,66" class="gauge-arc-bg" stroke-width="10"/>
+          <path id="dd-arc" d="M14,66 A46,46 0 0,1 106,66" class="gauge-arc-fill" stroke-width="10" stroke="var(--profit)" stroke-dasharray="0 144.513"/>
+        </svg>
+        <div class="absolute flex flex-col items-center" style="bottom:10px;">
+          <span id="dd-pct" class="font-mono font-bold text-sm" style="color:var(--profit);">0.0%</span>
+          <span class="text-xs" style="color:var(--muted);">/ <span id="dd-max">6%</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Daily stats -->
+    <div>
+      <div class="section-title">Today</div>
+      <div class="metric-row"><span style="color:var(--muted);">Realized PnL</span><span id="d-realized-pnl" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Floating PnL</span><span id="d-float-pnl" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Trades</span><span id="d-trades" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Win Rate</span><span id="d-winrate" class="metric-val num">—</span></div>
+    </div>
+
+    <!-- System status -->
+    <div>
+      <div class="section-title">System</div>
+      <div class="metric-row"><span style="color:var(--muted);">State</span><span id="d-sys-state"><span class="badge badge-muted">UNKNOWN</span></span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Active Strats</span><span id="d-active-strats" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Open Lots</span><span id="d-open-lots" class="metric-val num">—</span></div>
+    </div>
+  </aside>
+
+  <!-- ── CENTER: Chart ─────────────────────────────────────────────────── -->
+  <div class="flex flex-col" style="overflow:hidden;min-width:0;">
+    <!-- Timeframe row for desktop (visible in center) -->
+    <div style="background:var(--bg);border-bottom:1px solid var(--border);"
+         class="flex items-center gap-1 px-3 py-1.5 shrink-0">
+      <span class="text-xs mr-2" style="color:var(--muted);">TF:</span>
+      <div id="tf-buttons-center" class="flex gap-1"></div>
+      <div class="flex-1"></div>
+      <span id="last-price-center" class="font-mono font-bold text-sm" style="color:var(--text);">—</span>
+      <span id="price-change-center" class="font-mono text-xs ml-2" style="color:var(--muted);">—</span>
+    </div>
+
+    <!-- Chart -->
+    <div id="chart-container" class="flex-1 relative" style="min-height:0;">
+      <!-- Skeleton -->
+      <div id="chart-skeleton" class="absolute inset-0 flex items-center justify-center" style="z-index:10;background:var(--bg);">
+        <div class="flex flex-col items-center gap-3">
+          <div class="skeleton" style="width:200px;height:14px;"></div>
+          <div class="skeleton" style="width:140px;height:10px;"></div>
+          <div class="pulse-dot w-2 h-2 rounded-full mt-2" style="background:var(--accent);"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Risk pulse bar -->
+    <div id="risk-pulse-bar" style="background:var(--surface);"
+         class="flex items-center gap-4 px-4 py-2 shrink-0 flex-wrap">
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs" style="color:var(--muted);">Float PnL</span>
+        <span id="rp-float-pnl" class="font-mono text-sm font-bold num" style="color:var(--text);">—</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs" style="color:var(--muted);">Open Lots</span>
+        <span id="rp-lots" class="font-mono text-sm num" style="color:var(--text);">—</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs" style="color:var(--muted);">Positions</span>
+        <span id="rp-pos-count" class="font-mono text-sm num" style="color:var(--text);">—</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs" style="color:var(--muted);">DD</span>
+        <span id="rp-dd" class="font-mono text-sm font-bold num" style="color:var(--profit);">—</span>
+      </div>
+      <div class="flex-1"></div>
+      <div class="flex items-center gap-1.5">
+        <span id="rp-system-badge"><span class="badge badge-muted">UNKNOWN</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT PANEL ────────────────────────────────────────────────────── -->
+  <div style="background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;">
+    <!-- Blotter -->
+    <div class="flex flex-col" style="flex:1;min-height:0;overflow:hidden;">
+      <div class="flex items-center justify-between px-3 py-2 shrink-0" style="border-bottom:1px solid var(--border);">
+        <span class="section-title mb-0">Positions</span>
+        <span id="d-pos-count" class="badge badge-blue">0</span>
+      </div>
+      <div style="overflow-x:auto;overflow-y:auto;flex:1;min-height:0;">
+        <table class="w-full" style="min-width:420px;">
+          <thead>
+            <tr style="background:#0a1020;position:sticky;top:0;z-index:1;">
+              <th class="text-left px-2 py-1.5 text-xs font-mono" style="color:var(--muted);font-weight:600;">#</th>
+              <th class="text-left px-2 py-1.5 text-xs" style="color:var(--muted);font-weight:600;">Sym</th>
+              <th class="text-left px-2 py-1.5 text-xs" style="color:var(--muted);font-weight:600;">Side</th>
+              <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);font-weight:600;">Lots</th>
+              <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);font-weight:600;">Entry</th>
+              <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);font-weight:600;">PnL</th>
+              <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);font-weight:600;">SL</th>
+              <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);font-weight:600;">Flags</th>
+            </tr>
+          </thead>
+          <tbody id="blotter-body">
+            <tr><td colspan="8" class="text-center py-6 text-xs" style="color:var(--muted);">No open positions</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Fleet matrix -->
+    <div class="flex flex-col shrink-0" style="max-height:200px;border-top:1px solid var(--border);">
+      <div class="flex items-center justify-between px-3 py-2 shrink-0" style="border-bottom:1px solid var(--border);">
+        <span class="section-title mb-0">Fleet</span>
+        <span id="d-fleet-count" class="badge badge-muted">0</span>
+      </div>
+      <div id="fleet-grid" style="overflow-y:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;">
+        <div class="text-xs text-center py-3" style="color:var(--muted);grid-column:1/-1;">No strategies</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── FOOTER: Emergency controls ─────────────────────────────────────── -->
+  <div id="emergency-footer"
+       style="grid-column:1/-1;background:#0a1020;border-top:1px solid var(--border);"
+       class="flex items-center justify-between px-4 py-2">
+    <div class="flex items-center gap-2">
+      <i data-lucide="shield-alert" style="color:var(--warn);width:16px;height:16px;"></i>
+      <span class="text-xs font-bold" style="color:var(--muted);">EMERGENCY CONTROLS</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="openSafetyModal('PAUSE_TRADING')"
+              class="emergency-btn px-4 py-1.5 rounded-md text-xs font-bold border transition-all hover:brightness-125 active:scale-95"
+              style="background:#2d1a00;border-color:#d9770644;color:var(--warn);">
+        ⏸ PAUSE
+      </button>
+      <button onclick="openSafetyModal('RESUME_FLEET')"
+              class="emergency-btn px-4 py-1.5 rounded-md text-xs font-bold border transition-all hover:brightness-125 active:scale-95"
+              style="background:#064e3b44;border-color:#10b98144;color:var(--profit);">
+        ▶ RESUME
+      </button>
+      <button onclick="openSafetyModal('FLATTEN_ALL')"
+              class="emergency-btn px-5 py-1.5 rounded-md text-sm font-bold border-2 transition-all hover:brightness-125 active:scale-95"
+              style="background:#4c0519;border-color:var(--loss);color:#fda4af;">
+        ⚡ FLATTEN ALL
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════ MOBILE LAYOUT ══ -->
+<div id="mobile-layout" style="display:none;flex:1;flex-direction:column;overflow:hidden;">
+
+  <!-- Mobile panel: Chart (default) -->
+  <div id="mob-panel-chart" class="mob-panel flex flex-col flex-1 overflow-hidden" style="min-height:0;">
+    <div style="background:var(--bg);border-bottom:1px solid var(--border);" class="flex items-center gap-1 px-3 py-1.5 shrink-0">
+      <span class="text-xs mr-2" style="color:var(--muted);">TF:</span>
+      <div id="tf-buttons-mobile" class="flex gap-1"></div>
+      <div class="flex-1"></div>
+      <span id="last-price-mobile" class="font-mono font-bold text-sm" style="color:var(--text);">—</span>
+    </div>
+    <div id="chart-container-mobile" class="flex-1 relative" style="min-height:0;">
+      <div id="chart-skeleton-mobile" class="absolute inset-0 flex items-center justify-center" style="z-index:10;background:var(--bg);">
+        <div class="flex flex-col items-center gap-3">
+          <div class="skeleton" style="width:160px;height:12px;"></div>
+          <div class="skeleton" style="width:100px;height:10px;"></div>
+        </div>
+      </div>
+    </div>
+    <!-- Risk pulse mobile -->
+    <div style="background:var(--surface);border-top:1px solid var(--border);" class="flex items-center gap-3 px-3 py-2 shrink-0 overflow-x-auto">
+      <div class="flex items-center gap-1 shrink-0">
+        <span class="text-xs" style="color:var(--muted);">PnL</span>
+        <span id="m-float-pnl" class="font-mono text-xs font-bold num" style="color:var(--text);">—</span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <span class="text-xs" style="color:var(--muted);">Lots</span>
+        <span id="m-lots" class="font-mono text-xs num" style="color:var(--text);">—</span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <span class="text-xs" style="color:var(--muted);">DD</span>
+        <span id="m-dd" class="font-mono text-xs font-bold num" style="color:var(--profit);">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile panel: Positions -->
+  <div id="mob-panel-positions" class="mob-panel hidden flex-col flex-1 overflow-hidden" style="min-height:0;">
+    <div class="flex items-center justify-between px-3 py-2 shrink-0" style="border-bottom:1px solid var(--border);background:var(--surface);">
+      <span class="section-title mb-0">Open Positions</span>
+      <span id="m-pos-count" class="badge badge-blue">0</span>
+    </div>
+    <div style="overflow-x:auto;overflow-y:auto;flex:1;">
+      <table class="w-full" style="min-width:380px;">
+        <thead>
+          <tr style="background:#0a1020;position:sticky;top:0;">
+            <th class="text-left px-2 py-1.5 text-xs font-mono" style="color:var(--muted);">#</th>
+            <th class="text-left px-2 py-1.5 text-xs" style="color:var(--muted);">Sym</th>
+            <th class="text-left px-2 py-1.5 text-xs" style="color:var(--muted);">Side</th>
+            <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);">Lots</th>
+            <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);">Entry</th>
+            <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);">PnL</th>
+            <th class="text-right px-2 py-1.5 text-xs" style="color:var(--muted);">Flags</th>
+          </tr>
+        </thead>
+        <tbody id="blotter-body-mobile">
+          <tr><td colspan="7" class="text-center py-8 text-xs" style="color:var(--muted);">No open positions</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Mobile panel: Fleet -->
+  <div id="mob-panel-fleet" class="mob-panel hidden flex-col flex-1 overflow-hidden" style="min-height:0;">
+    <div class="px-3 py-2 shrink-0" style="border-bottom:1px solid var(--border);background:var(--surface);">
+      <span class="section-title mb-0">Strategy Fleet</span>
+    </div>
+    <div id="fleet-grid-mobile" style="overflow-y:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;flex:1;">
+      <div class="text-xs text-center py-6" style="color:var(--muted);grid-column:1/-1;">No strategies</div>
+    </div>
+  </div>
+
+  <!-- Mobile panel: Risk -->
+  <div id="mob-panel-risk" class="mob-panel hidden flex-col flex-1 overflow-hidden p-3 gap-4" style="min-height:0;overflow-y:auto;background:var(--bg);">
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;">
+      <div class="section-title">Account</div>
+      <div class="metric-row"><span style="color:var(--muted);">Balance</span><span id="m-balance" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Equity</span><span id="m-equity" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Free Margin</span><span id="m-free-margin" class="metric-val num">—</span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Realized PnL</span><span id="m-realized-pnl" class="metric-val num">—</span></div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;" class="flex flex-col items-center">
+      <div class="section-title self-start">Drawdown Gauge</div>
+      <div class="relative flex items-center justify-center" style="width:140px;height:100px;">
+        <svg width="140" height="100" viewBox="0 0 140 100">
+          <path d="M17,78 A53,53 0 0,1 123,78" class="gauge-arc-bg" stroke-width="12"/>
+          <path id="dd-arc-mobile" d="M17,78 A53,53 0 0,1 123,78" class="gauge-arc-fill" stroke-width="12" stroke="var(--profit)" stroke-dasharray="0 166.504"/>
+        </svg>
+        <div class="absolute flex flex-col items-center" style="bottom:8px;">
+          <span id="m-dd-pct" class="font-mono font-bold text-base" style="color:var(--profit);">0.0%</span>
+          <span class="text-xs" style="color:var(--muted);">drawdown</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile panel: Control -->
+  <div id="mob-panel-control" class="mob-panel hidden flex-col flex-1 overflow-hidden p-4 gap-4" style="min-height:0;overflow-y:auto;background:var(--bg);">
+    <div class="flex items-center gap-2 mb-2">
+      <i data-lucide="shield-alert" style="color:var(--warn);width:18px;height:18px;"></i>
+      <span class="font-bold text-sm" style="color:var(--warn);">Emergency Controls</span>
+    </div>
+    <p class="text-xs" style="color:var(--muted);">These actions affect all live strategies. All commands require confirmation.</p>
+    <button onclick="openSafetyModal('PAUSE_TRADING')"
+            class="w-full py-3 rounded-xl text-sm font-bold border transition-all active:scale-95"
+            style="background:#2d1a00;border-color:#d9770688;color:var(--warn);">
+      ⏸ &nbsp;PAUSE TRADING
+    </button>
+    <button onclick="openSafetyModal('RESUME_FLEET')"
+            class="w-full py-3 rounded-xl text-sm font-bold border transition-all active:scale-95"
+            style="background:#064e3b44;border-color:#10b98188;color:var(--profit);">
+      ▶ &nbsp;RESUME FLEET
+    </button>
+    <button onclick="openSafetyModal('FLATTEN_ALL')"
+            class="w-full py-4 rounded-xl text-base font-bold border-2 transition-all active:scale-95"
+            style="background:#4c0519;border-color:var(--loss);color:#fda4af;">
+      ⚡ &nbsp;FLATTEN ALL POSITIONS
+    </button>
+    <div class="mt-4" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;">
+      <div class="section-title">System State</div>
+      <div class="metric-row"><span style="color:var(--muted);">Fleet State</span><span id="m-sys-state"><span class="badge badge-muted">UNKNOWN</span></span></div>
+      <div class="metric-row"><span style="color:var(--muted);">Active Strategies</span><span id="m-active-strats" class="metric-val num">—</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════ MOBILE TAB NAV ══ -->
+<nav id="tab-nav"
+     style="background:var(--surface);border-top:1px solid var(--border);z-index:50;"
+     class="shrink-0 flex items-stretch">
+  <button data-tab="chart"     class="mob-tab flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[44px] active-tab" onclick="switchTab('chart')">
+    <i data-lucide="trending-up" style="width:18px;height:18px;"></i>
+    <span style="font-size:9px;font-weight:700;letter-spacing:.04em;">CHART</span>
+  </button>
+  <button data-tab="positions" class="mob-tab flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[44px]" onclick="switchTab('positions')">
+    <i data-lucide="layout-list" style="width:18px;height:18px;"></i>
+    <span style="font-size:9px;font-weight:700;letter-spacing:.04em;">POSITIONS</span>
+  </button>
+  <button data-tab="fleet"     class="mob-tab flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[44px]" onclick="switchTab('fleet')">
+    <i data-lucide="bot" style="width:18px;height:18px;"></i>
+    <span style="font-size:9px;font-weight:700;letter-spacing:.04em;">FLEET</span>
+  </button>
+  <button data-tab="risk"      class="mob-tab flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[44px]" onclick="switchTab('risk')">
+    <i data-lucide="shield" style="width:18px;height:18px;"></i>
+    <span style="font-size:9px;font-weight:700;letter-spacing:.04em;">RISK</span>
+  </button>
+  <button data-tab="control"   class="mob-tab flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[44px]" onclick="switchTab('control')">
+    <i data-lucide="power" style="width:18px;height:18px;color:var(--loss);"></i>
+    <span style="font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--loss);">CONTROL</span>
+  </button>
+</nav>
+
+<!-- ══════════════════════════════════════════════ MODAL ══ -->
+<div id="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div id="modal-box">
+    <div class="flex items-start gap-3 mb-5">
+      <div id="modal-icon" class="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-lg"
+           style="background:#4c0519;">⚡</div>
+      <div>
+        <h2 id="modal-title" class="font-bold text-base mb-1" style="color:var(--text);">Confirm Action</h2>
+        <p id="modal-desc" class="text-xs leading-relaxed" style="color:var(--muted);"></p>
+      </div>
+    </div>
+
+    <div class="mb-4 p-3 rounded-lg text-xs" style="background:#1a0d14;border:1px solid #4c0519;">
+      <p class="font-bold mb-1" style="color:var(--loss);">⚠ Consequences</p>
+      <p id="modal-consequences" style="color:#fda4af;line-height:1.6;"></p>
+    </div>
+
+    <div class="mb-5">
+      <label class="block text-xs font-bold mb-1.5" style="color:var(--muted);">
+        Type <code id="modal-confirm-key" class="px-1.5 py-0.5 rounded text-xs font-mono" style="background:#1e2d4a;color:var(--accent);"></code> to confirm:
+      </label>
+      <input id="modal-input" type="text" autocomplete="off" spellcheck="false"
+             class="w-full px-3 py-2 rounded-lg font-mono text-sm outline-none transition-all"
+             style="background:#090d16;border:1px solid var(--border);color:var(--text);"
+             placeholder="Type confirmation key…"
+             oninput="onModalInput()" />
+    </div>
+
+    <div class="flex gap-3">
+      <button onclick="closeModal()"
+              class="flex-1 py-2 rounded-lg text-sm font-bold border transition-all hover:brightness-125"
+              style="background:transparent;border-color:var(--border);color:var(--muted);">
+        Cancel
+      </button>
+      <button id="modal-exec-btn" disabled onclick="executeConfirmedAction()"
+              class="flex-1 py-2 rounded-lg text-sm font-bold border-2 transition-all"
+              style="background:#4c0519;border-color:#f43f5e88;color:#fda4af;opacity:.45;cursor:not-allowed;">
+        Execute
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════ TOASTS ══ -->
+<div id="toast-container" aria-live="polite"></div>
+
+<!-- ══════════════════════════════════════════════ STYLES: tab active ══ -->
+<style>
+  .mob-tab { color: var(--muted); transition: color .15s; }
+  .mob-tab.active-tab { color: var(--accent); }
+</style>
+
+<!-- ══════════════════════════════════════════════════════════════ JS ══ -->
+<script>
+'use strict';
+
+/* ─────────────── Constants & State ─────────────── */
+const WS_TOKEN   = '{{ ws_token }}';
+const WS_URL     = `ws://${window.location.host}/ws/stream?token=${WS_TOKEN}`;
+const TIMEFRAMES = ['M1','M5','M15','M30','H1','H4'];
+const SYMBOLS    = ['BTCUSDT','ETHUSDT','XAUUSD','EURUSD','GBPUSD'];
+
+let ws           = null;
+let wsBackoff    = 1000;
+let reconnectTid = null;
+let pingTid      = null;
+
+let chart        = null;
+let chartMobile  = null;
+let candleSeries = null;
+let candleSeriesMobile = null;
+let volumeSeries = null;
+let volumeSeriesMobile = null;
+let fvgLines     = [];   // {top, bottom} line-series pairs
+
+let currentSymbol    = 'BTCUSDT';
+let currentTf        = 'M5';
+let currentCommand   = null;
+let lastPositions    = {};  // ticket -> row element (for flash)
+
+/* ─────────────── DOM refs ─────────────── */
+const $ = id => document.getElementById(id);
+
+/* ─────────────── Clock ─────────────── */
+function updateClock() {
+  const el = $('clock');
+  if (el) el.textContent = new Date().toUTCString().slice(17, 25) + ' UTC';
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* ─────────────── Timeframe Buttons ─────────────── */
+function buildTfButtons() {
+  const targets = ['tf-buttons', 'tf-buttons-center', 'tf-buttons-mobile'];
+  targets.forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.innerHTML = '';
+    TIMEFRAMES.forEach(tf => {
+      const btn = document.createElement('button');
+      btn.textContent = tf;
+      btn.dataset.tf = tf;
+      btn.className = 'px-2 py-0.5 rounded text-xs font-mono font-bold transition-all hover:brightness-125';
+      btn.style.cssText = tf === currentTf
+        ? 'background:#1e3a5f;color:#60a5fa;border:1px solid #2563eb66;'
+        : 'background:transparent;color:#64748b;border:1px solid transparent;';
+      btn.onclick = () => selectTf(tf);
+      el.appendChild(btn);
+    });
+  });
+}
+
+function selectTf(tf) {
+  currentTf = tf;
+  buildTfButtons();
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ action: 'subscribe', symbol: currentSymbol, timeframe: tf }));
+  }
+}
+
+/* ─────────────── Symbol selector ─────────────── */
+$('symbol-select').addEventListener('change', e => {
+  currentSymbol = e.target.value;
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ action: 'subscribe', symbol: currentSymbol, timeframe: currentTf }));
+  }
+});
+
+/* ─────────────── Chart init ─────────────── */
+function makeChartOpts(container) {
+  return {
+    width:  container.clientWidth,
+    height: container.clientHeight,
+    layout: {
+      background:  { color: '#090d16' },
+      textColor:   '#64748b',
+      fontSize:    11,
+    },
+    grid: {
+      vertLines:   { color: '#1e2d4a' },
+      horzLines:   { color: '#1e2d4a' },
+    },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: '#3b82f6', labelBackgroundColor: '#1e3a5f' },
+      horzLine: { color: '#3b82f6', labelBackgroundColor: '#1e3a5f' },
+    },
+    timeScale: {
+      borderColor:      '#1e2d4a',
+      timeVisible:      true,
+      secondsVisible:   false,
+    },
+    rightPriceScale: { borderColor: '#1e2d4a' },
+    handleScroll:    true,
+    handleScale:     true,
+  };
+}
+
+function initChart() {
+  /* Desktop chart */
+  const container = $('chart-container');
+  if (container) {
+    chart = LightweightCharts.createChart(container, makeChartOpts(container));
+    candleSeries = chart.addCandlestickSeries({
+      upColor:          '#10b981', downColor: '#f43f5e',
+      borderUpColor:    '#10b981', borderDownColor: '#f43f5e',
+      wickUpColor:      '#10b981', wickDownColor:   '#f43f5e',
+    });
+    volumeSeries = chart.addHistogramSeries({
+      color:          '#3b82f620',
+      priceFormat:    { type: 'volume' },
+      priceScaleId:   '',
+    });
+    volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+    chart.timeScale().fitContent();
+  }
+
+  /* Mobile chart */
+  const mContainer = $('chart-container-mobile');
+  if (mContainer) {
+    chartMobile = LightweightCharts.createChart(mContainer, makeChartOpts(mContainer));
+    candleSeriesMobile = chartMobile.addCandlestickSeries({
+      upColor:       '#10b981', downColor: '#f43f5e',
+      borderUpColor: '#10b981', borderDownColor: '#f43f5e',
+      wickUpColor:   '#10b981', wickDownColor:   '#f43f5e',
+    });
+    volumeSeriesMobile = chartMobile.addHistogramSeries({
+      color:        '#3b82f620',
+      priceFormat:  { type: 'volume' },
+      priceScaleId: '',
+    });
+    volumeSeriesMobile.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+    chartMobile.timeScale().fitContent();
+  }
+
+  /* Resize observer */
+  const ro = new ResizeObserver(() => {
+    if (chart && container) chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+    if (chartMobile && mContainer) chartMobile.applyOptions({ width: mContainer.clientWidth, height: mContainer.clientHeight });
+  });
+  if (container)  ro.observe(container);
+  if (mContainer) ro.observe(mContainer);
+}
+
+function hideSkeleton() {
+  [$('chart-skeleton'), $('chart-skeleton-mobile')].forEach(el => {
+    if (el) { el.style.opacity = '0'; el.style.transition = 'opacity .4s'; setTimeout(() => el && (el.style.display = 'none'), 400); }
+  });
+}
+
+/* ─────────────── WebSocket ─────────────── */
+function connectTelemetryStream() {
+  if (ws) { try { ws.close(); } catch(_) {} }
+  setConnStatus('connecting');
+
+  ws = new WebSocket(WS_URL);
+
+  ws.addEventListener('open', () => {
+    wsBackoff = 1000;
+    setConnStatus('live');
+    showToast('WebSocket connected', 'info');
+    // Subscribe to current symbol/tf
+    ws.send(JSON.stringify({ action: 'subscribe', symbol: currentSymbol, timeframe: currentTf }));
+    // Start ping loop
+    clearInterval(pingTid);
+    pingTid = setInterval(() => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: 'ping', client_time: Date.now() }));
+      }
+    }, 5000);
+  });
+
+  ws.addEventListener('message', evt => {
+    let data;
+    try { data = JSON.parse(evt.data); } catch(e) { return; }
+    handleTelemetryMessage(data);
+  });
+
+  ws.addEventListener('close', () => {
+    setConnStatus('disconnected');
+    clearInterval(pingTid);
+    scheduleReconnect();
+  });
+
+  ws.addEventListener('error', () => {
+    setConnStatus('disconnected');
+    clearInterval(pingTid);
+  });
+}
+
+function scheduleReconnect() {
+  clearTimeout(reconnectTid);
+  showToast(`Reconnecting in ${wsBackoff / 1000}s…`, 'warning');
+  reconnectTid = setTimeout(() => {
+    wsBackoff = Math.min(wsBackoff * 2, 30000);
+    connectTelemetryStream();
+  }, wsBackoff);
+}
+
+function setConnStatus(state) {
+  const dot   = $('conn-dot');
+  const label = $('conn-label');
+  if (!dot || !label) return;
+  const cfg = {
+    live:         { color: '#10b981', text: 'LIVE',          pulse: true  },
+    disconnected: { color: '#f43f5e', text: 'DISCONNECTED',  pulse: false },
+    connecting:   { color: '#f59e0b', text: 'CONNECTING…',   pulse: true  },
+  }[state] || { color: '#64748b', text: 'INIT', pulse: false };
+
+  dot.style.background = cfg.color;
+  dot.style.boxShadow  = cfg.pulse ? `0 0 6px ${cfg.color}` : 'none';
+  if (cfg.pulse) dot.classList.add('pulse-dot'); else dot.classList.remove('pulse-dot');
+  label.textContent  = cfg.text;
+  label.style.color  = cfg.color;
+}
+
+/* ─────────────── Message Router ─────────────── */
+function handleTelemetryMessage(data) {
+  switch (data.type) {
+    case 'snapshot':        renderSnapshot(data);          break;
+    case 'bar_update':      updateCandle(data.candle);     break;
+    case 'risk_pulse':      updateRiskGauges(data);        break;
+    case 'position_update': updateBlotterRow(data);        break;
+    case 'pong':            handlePong(data);              break;
+    case 'system_alert':    showToast(data.message, data.level || 'info'); break;
+    case 'system_state':    updateSystemState(data.state); break;
+    default: break;
+  }
+}
+
+/* ─────────────── Pong / Latency ─────────────── */
+function handlePong(data) {
+  if (data.client_time) {
+    const rtt = Date.now() - data.client_time;
+    const el = $('latency-val');
+    if (el) el.textContent = rtt;
+  }
+}
+
+/* ─────────────── Snapshot ─────────────── */
+function renderSnapshot(snap) {
+  hideSkeleton();
+
+  // Account metrics
+  const acc = snap.account || {};
+  setMetric('d-balance',      fmtMoney(acc.balance));
+  setMetric('d-equity',       fmtMoney(acc.equity));
+  setMetric('d-margin',       fmtMoney(acc.margin));
+  setMetric('d-free-margin',  fmtMoney(acc.free_margin));
+  setMetric('d-margin-lvl',   acc.margin_level != null ? fmtPct(acc.margin_level) : '—');
+  setMetric('d-realized-pnl', fmtMoney(acc.realized_pnl), true);
+  setMetric('d-float-pnl',    fmtMoney(acc.floating_pnl), true);
+  setMetric('d-trades',       acc.trades_today ?? '—');
+  setMetric('d-winrate',      acc.win_rate != null ? fmtPct(acc.win_rate) : '—');
+
+  // Mobile account
+  setMetric('m-balance',      fmtMoney(acc.balance));
+  setMetric('m-equity',       fmtMoney(acc.equity));
+  setMetric('m-free-margin',  fmtMoney(acc.free_margin));
+  setMetric('m-realized-pnl', fmtMoney(acc.realized_pnl), true);
+
+  // System state
+  if (snap.system_state) updateSystemState(snap.system_state);
+
+  // Candles
+  if (snap.candles && snap.candles.length > 0) {
+    const mapped = snap.candles.map(c => ({
+      time:  c.time,
+      open:  parseFloat(c.open),
+      high:  parseFloat(c.high),
+      low:   parseFloat(c.low),
+      close: parseFloat(c.close),
+    }));
+    if (candleSeries)       candleSeries.setData(mapped);
+    if (candleSeriesMobile) candleSeriesMobile.setData(mapped);
+
+    // Volume
+    if (snap.candles[0].volume !== undefined) {
+      const vols = snap.candles.map(c => ({
+        time:  c.time,
+        value: parseFloat(c.volume || 0),
+        color: parseFloat(c.close) >= parseFloat(c.open) ? '#10b98120' : '#f43f5e20',
+      }));
+      if (volumeSeries)       volumeSeries.setData(vols);
+      if (volumeSeriesMobile) volumeSeriesMobile.setData(vols);
+    }
+
+    // Last price
+    const last = mapped[mapped.length - 1];
+    updateLastPrice(last.close, last.close >= last.open);
+    if (chart)       chart.timeScale().fitContent();
+    if (chartMobile) chartMobile.timeScale().fitContent();
+  }
+
+  // FVG overlays
+  renderFVGs(snap.fvg_zones || []);
+
+  // Swing markers
+  if (snap.swing_points && snap.swing_points.length > 0) {
+    renderSwingMarkers(snap.swing_points);
+  }
+
+  // Positions
+  renderBlotterTable(snap.positions || []);
+
+  // Fleet
+  renderFleetMatrix(snap.fleet_status || []);
+
+  // Drawdown
+  if (acc.drawdown_pct != null) {
+    renderDrawdownGauge(acc.drawdown_pct, acc.max_drawdown_pct || 6);
+  }
+
+  // Risk pulse
+  updateRiskPulse({
+    floating_pnl: acc.floating_pnl,
+    open_lots:    acc.open_lots,
+    pos_count:    (snap.positions || []).length,
+    drawdown_pct: acc.drawdown_pct,
+  });
+}
+
+function updateLastPrice(price, bullish) {
+  const fmt = typeof price === 'number' ? price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 }) : '—';
+  const col  = bullish ? '#10b981' : '#f43f5e';
+  ['last-price-center', 'last-price-mobile'].forEach(id => {
+    const el = $(id);
+    if (el) { el.textContent = fmt; el.style.color = col; }
+  });
+}
+
+/* ─────────────── FVG Overlays ─────────────── */
+function renderFVGs(zones) {
+  // Remove old FVG line series
+  fvgLines.forEach(pair => {
+    if (pair.top    && chart)       try { chart.removeSeries(pair.top); }    catch(_){}
+    if (pair.bottom && chart)       try { chart.removeSeries(pair.bottom); } catch(_){}
+    if (pair.topM   && chartMobile) try { chartMobile.removeSeries(pair.topM); }    catch(_){}
+    if (pair.bottomM && chartMobile) try { chartMobile.removeSeries(pair.bottomM); } catch(_){}
+  });
+  fvgLines = [];
+
+  zones.forEach(zone => {
+    const isBull = zone.type === 'bullish';
+    const color  = isBull ? '#10b98166' : '#f43f5e66';
+    const lineStyle = LightweightCharts.LineStyle.Dashed;
+
+    const addPair = (c) => {
+      if (!c) return null;
+      const top = c.addLineSeries({ color, lineWidth: 1, lineStyle, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      const bot = c.addLineSeries({ color, lineWidth: 1, lineStyle, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      if (zone.start_time && zone.end_time) {
+        top.setData([{ time: zone.start_time, value: parseFloat(zone.top) }, { time: zone.end_time, value: parseFloat(zone.top) }]);
+        bot.setData([{ time: zone.start_time, value: parseFloat(zone.bottom) }, { time: zone.end_time, value: parseFloat(zone.bottom) }]);
+      }
+      return { top, bottom: bot };
+    };
+
+    const d = addPair(chart);
+    const m = addPair(chartMobile);
+    fvgLines.push({
+      top:     d?.top,
+      bottom:  d?.bottom,
+      topM:    m?.top,
+      bottomM: m?.bottom,
+    });
+  });
+}
+
+/* ─────────────── Swing Markers ─────────────── */
+function renderSwingMarkers(points) {
+  const markers = points.map(p => ({
+    time:     p.time,
+    position: p.type === 'high' ? 'aboveBar' : 'belowBar',
+    color:    p.type === 'high' ? '#f43f5e' : '#10b981',
+    shape:    p.type === 'high' ? 'arrowDown' : 'arrowUp',
+    text:     p.type === 'high' ? 'SH' : 'SL',
+    size:     1,
+  }));
+  if (candleSeries)       candleSeries.setMarkers(markers);
+  if (candleSeriesMobile) candleSeriesMobile.setMarkers(markers);
+}
+
+/* ─────────────── Candle update ─────────────── */
+function updateCandle(candle) {
+  if (!candle) return;
+  const c = {
+    time:  candle.time,
+    open:  parseFloat(candle.open),
+    high:  parseFloat(candle.high),
+    low:   parseFloat(candle.low),
+    close: parseFloat(candle.close),
+  };
+  if (candleSeries)       candleSeries.update(c);
+  if (candleSeriesMobile) candleSeriesMobile.update(c);
+
+  if (candle.volume !== undefined) {
+    const v = { time: candle.time, value: parseFloat(candle.volume || 0), color: c.close >= c.open ? '#10b98120' : '#f43f5e20' };
+    if (volumeSeries)       volumeSeries.update(v);
+    if (volumeSeriesMobile) volumeSeriesMobile.update(v);
+  }
+  updateLastPrice(c.close, c.close >= c.open);
+}
+
+/* ─────────────── Risk Gauges ─────────────── */
+function updateRiskGauges(pulse) {
+  const acc = pulse.account || pulse;
+  if (acc.balance      != null) setMetric('d-balance',     fmtMoney(acc.balance));
+  if (acc.equity       != null) setMetric('d-equity',      fmtMoney(acc.equity));
+  if (acc.floating_pnl != null) {
+    setMetricPnl('d-float-pnl', acc.floating_pnl);
+    setMetricPnl('m-float-pnl', acc.floating_pnl);
+  }
+  if (acc.drawdown_pct != null) {
+    renderDrawdownGauge(acc.drawdown_pct, acc.max_drawdown_pct || 6);
+  }
+  updateRiskPulse({
+    floating_pnl: acc.floating_pnl,
+    open_lots:    acc.open_lots,
+    drawdown_pct: acc.drawdown_pct,
+  });
+}
+
+function updateRiskPulse(data) {
+  if (data.floating_pnl != null) {
+    const pnl  = parseFloat(data.floating_pnl);
+    const col  = pnl >= 0 ? '#10b981' : '#f43f5e';
+    const fmt  = fmtMoney(pnl, true);
+    ['rp-float-pnl', 'm-float-pnl'].forEach(id => {
+      const el = $(id);
+      if (el) { el.textContent = fmt; el.style.color = col; }
+    });
+  }
+  if (data.open_lots != null) {
+    ['rp-lots', 'm-lots'].forEach(id => { const el = $(id); if (el) el.textContent = parseFloat(data.open_lots).toFixed(2); });
+  }
+  if (data.pos_count != null) {
+    const el = $('rp-pos-count');
+    if (el) el.textContent = data.pos_count;
+  }
+  if (data.drawdown_pct != null) {
+    const pct = parseFloat(data.drawdown_pct);
+    const col = pct < 3 ? '#10b981' : pct < 6 ? '#f59e0b' : '#f43f5e';
+    const fmt = pct.toFixed(2) + '%';
+    ['rp-dd', 'm-dd'].forEach(id => { const el = $(id); if (el) { el.textContent = fmt; el.style.color = col; } });
+  }
+}
+
+/* ─────────────── Drawdown Gauge ─────────────── */
+function renderDrawdownGauge(pct, maxPct) {
+  // Desktop gauge: arc path "M14,66 A46,46 0 0,1 106,66", arc length ~144.513
+  // Mobile gauge:  arc path "M17,78 A53,53 0 0,1 123,78", arc length ~166.504
+  const ratio = Math.min(parseFloat(pct) / parseFloat(maxPct), 1);
+  const color  = parseFloat(pct) < 3 ? '#10b981' : parseFloat(pct) < 6 ? '#f59e0b' : '#f43f5e';
+
+  function applyArc(arcEl, pctEl, mEl, totalLen) {
+    if (!arcEl) return;
+    const filled = ratio * totalLen;
+    arcEl.style.strokeDasharray = `${filled} ${totalLen}`;
+    arcEl.style.stroke = color;
+    if (pctEl) { pctEl.textContent = parseFloat(pct).toFixed(1) + '%'; pctEl.style.color = color; }
+    if (mEl)   mEl.textContent = parseFloat(maxPct).toFixed(0) + '%';
+  }
+
+  applyArc($('dd-arc'),        $('dd-pct'),   $('dd-max'),    144.513);
+  applyArc($('dd-arc-mobile'), $('m-dd-pct'), null,           166.504);
+
+  // Also update mobile text
+  const mPct = $('m-dd-pct');
+  if (mPct) { mPct.textContent = parseFloat(pct).toFixed(1) + '%'; mPct.style.color = color; }
+}
+
+/* ─────────────── Blotter Table ─────────────── */
+function buildBlotterRow(pos, isMobile) {
+  const pnl     = parseFloat(pos.pnl || 0);
+  const pnlCol  = pnl >= 0 ? '#10b981' : '#f43f5e';
+  const sideCol = (pos.side || '').toUpperCase() === 'BUY' ? '#10b981' : '#f43f5e';
+  const flags   = [];
+  if (pos.be_active) flags.push('<span class="badge badge-blue" style="font-size:9px;">BE</span>');
+  if (pos.trailing)  flags.push('<span class="badge badge-amber" style="font-size:9px;">TRL</span>');
+
+  if (isMobile) {
+    return `<tr class="blotter-row" data-ticket="${pos.ticket}">
+      <td class="font-mono px-2 py-1.5" style="color:#64748b;">${pos.ticket}</td>
+      <td class="font-mono px-2 py-1.5 font-bold" style="color:var(--text);">${pos.symbol || '—'}</td>
+      <td class="px-2 py-1.5 font-bold" style="color:${sideCol};">${(pos.side||'').toUpperCase()}</td>
+      <td class="font-mono px-2 py-1.5 text-right">${parseFloat(pos.lots||0).toFixed(2)}</td>
+      <td class="font-mono px-2 py-1.5 text-right">${fmtPrice(pos.entry)}</td>
+      <td class="font-mono px-2 py-1.5 text-right font-bold" style="color:${pnlCol};">${fmtMoney(pnl, true)}</td>
+      <td class="px-2 py-1.5 text-right">${flags.join('')}</td>
+    </tr>`;
+  }
+
+  return `<tr class="blotter-row" data-ticket="${pos.ticket}">
+    <td class="font-mono px-2 py-1.5" style="color:#64748b;">${pos.ticket}</td>
+    <td class="font-mono px-2 py-1.5 font-bold" style="color:var(--text);">${pos.symbol || '—'}</td>
+    <td class="px-2 py-1.5 font-bold" style="color:${sideCol};">${(pos.side||'').toUpperCase()}</td>
+    <td class="font-mono px-2 py-1.5 text-right">${parseFloat(pos.lots||0).toFixed(2)}</td>
+    <td class="font-mono px-2 py-1.5 text-right">${fmtPrice(pos.entry)}</td>
+    <td class="font-mono px-2 py-1.5 text-right font-bold" style="color:${pnlCol};">${fmtMoney(pnl, true)}</td>
+    <td class="font-mono px-2 py-1.5 text-right" style="color:#64748b;">${fmtPrice(pos.sl)}</td>
+    <td class="px-2 py-1.5 text-right">${flags.join('')}</td>
+  </tr>`;
+}
+
+function renderBlotterTable(positions) {
+  const count = positions.length;
+
+  // Update count badges
+  ['d-pos-count','m-pos-count'].forEach(id => {
+    const el = $(id);
+    if (el) { el.textContent = count; el.className = count > 0 ? 'badge badge-blue' : 'badge badge-muted'; }
+  });
+
+  ['blotter-body', 'blotter-body-mobile'].forEach((id, idx) => {
+    const tbody = $(id);
+    if (!tbody) return;
+    const isMobile = idx === 1;
+    if (!count) {
+      tbody.innerHTML = `<tr><td colspan="${isMobile ? 7 : 8}" class="text-center py-6 text-xs" style="color:var(--muted);">No open positions</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = positions.map(p => buildBlotterRow(p, isMobile)).join('');
+  });
+
+  // Track tickets for flash on update
+  lastPositions = {};
+  positions.forEach(p => { lastPositions[p.ticket] = p; });
+
+  // Update risk pulse
+  const totalLots = positions.reduce((s, p) => s + parseFloat(p.lots || 0), 0);
+  updateRiskPulse({ open_lots: totalLots, pos_count: count });
+
+  // Active strats metric
+  setMetric('d-open-lots', totalLots.toFixed(2));
+}
+
+function updateBlotterRow(data) {
+  const pos  = data.position || data;
+  const prev = lastPositions[pos.ticket];
+
+  // Determine flash direction
+  let flashCls = '';
+  if (prev) {
+    const prevPnl = parseFloat(prev.pnl || 0);
+    const newPnl  = parseFloat(pos.pnl || 0);
+    flashCls = newPnl >= prevPnl ? 'flash-profit' : 'flash-loss';
+  }
+
+  lastPositions[pos.ticket] = pos;
+
+  // Update rows in both blotters
+  ['blotter-body', 'blotter-body-mobile'].forEach((id, idx) => {
+    const tbody = $(id);
+    if (!tbody) return;
+    const isMobile = idx === 1;
+    const existing = tbody.querySelector(`[data-ticket="${pos.ticket}"]`);
+    const html = buildBlotterRow(pos, isMobile);
+
+    if (existing) {
+      existing.outerHTML = html;
+      if (flashCls) {
+        const row = tbody.querySelector(`[data-ticket="${pos.ticket}"]`);
+        if (row) {
+          row.classList.add(flashCls);
+          setTimeout(() => row.classList.remove(flashCls), 700);
+        }
+      }
+    } else {
+      // New position: rebuild table
+      const allPos = Object.values(lastPositions);
+      renderBlotterTable(allPos);
+    }
+  });
+}
+
+/* ─────────────── Fleet Matrix ─────────────── */
+const FLEET_STATE_BADGE = {
+  IN_POSITION: 'badge-blue',
+  SCANNING:    'badge-emerald',
+  PAUSED:      'badge-amber',
+  STOPPED:     'badge-rose',
+  IDLE:        'badge-muted',
+};
+
+function buildFleetCard(s) {
+  const badgeCls = FLEET_STATE_BADGE[s.state] || 'badge-muted';
+  const pnlCol   = parseFloat(s.pnl_today || 0) >= 0 ? '#10b981' : '#f43f5e';
+  return `<div class="fleet-card">
+    <div class="font-mono font-bold text-xs truncate mb-1" style="color:var(--text);" title="${s.strategy_id}">${s.strategy_id}</div>
+    <div class="flex items-center justify-between mb-1">
+      <span class="badge ${badgeCls}">${s.state || 'UNKNOWN'}</span>
+      <span class="font-mono text-xs" style="color:${pnlCol};">${fmtMoney(s.pnl_today, true)}</span>
+    </div>
+    <div class="flex items-center justify-between">
+      <span style="color:var(--muted);font-size:10px;">${s.session || '—'}</span>
+      <span class="font-mono" style="color:var(--muted);font-size:10px;">${s.win_rate != null ? fmtPct(s.win_rate) : '—'}</span>
+    </div>
+  </div>`;
+}
+
+function renderFleetMatrix(fleet) {
+  const count = fleet.length;
+  ['fleet-grid', 'fleet-grid-mobile'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    if (!count) {
+      el.innerHTML = `<div class="text-xs text-center py-4" style="color:var(--muted);grid-column:1/-1;">No strategies</div>`;
+      return;
+    }
+    el.innerHTML = fleet.map(s => buildFleetCard(s)).join('');
+  });
+
+  // Update counts
+  const el = $('d-fleet-count');
+  if (el) { el.textContent = count; el.className = count > 0 ? 'badge badge-blue' : 'badge badge-muted'; }
+
+  const activeCount = fleet.filter(s => s.state === 'IN_POSITION' || s.state === 'SCANNING').length;
+  setMetric('d-active-strats', activeCount);
+  setMetric('m-active-strats', activeCount);
+}
+
+/* ─────────────── System State ─────────────── */
+function updateSystemState(state) {
+  const badgeMap = {
+    RUNNING:  'badge-emerald',
+    PAUSED:   'badge-amber',
+    STOPPED:  'badge-rose',
+    KILLED:   'badge-rose',
+    SCANNING: 'badge-blue',
+  };
+  const cls  = badgeMap[state] || 'badge-muted';
+  const html = `<span class="badge ${cls}">${state}</span>`;
+  ['d-sys-state','m-sys-state','rp-system-badge'].forEach(id => {
+    const el = $(id);
+    if (el) el.innerHTML = html;
+  });
+
+  // Show "KILLED" badge in header if applicable
+  const killedBadge = $('killed-badge');
+  if (killedBadge) {
+    killedBadge.classList.toggle('hidden', state !== 'KILLED');
+  }
+}
+
+/* ─────────────── Modal ─────────────── */
+const COMMANDS = {
+  PAUSE_TRADING: {
+    title:        'Pause Trading',
+    desc:         'Immediately pause all strategy scanning and order placement. Open positions are not closed.',
+    consequences: 'All strategies enter PAUSED state. No new orders will be placed until RESUME is called. Existing positions remain open.',
+    confirmKey:   'CONFIRM_PAUSE',
+    icon:         '⏸',
+  },
+  RESUME_FLEET: {
+    title:        'Resume Fleet',
+    desc:         'Resume all paused strategies. Scanning and order placement will restart.',
+    consequences: 'All PAUSED strategies return to SCANNING state. Risk limits apply immediately.',
+    confirmKey:   'CONFIRM_RESUME',
+    icon:         '▶',
+  },
+  FLATTEN_ALL: {
+    title:        'Flatten All Positions',
+    desc:         'IMMEDIATELY close ALL open positions at market price. This is an emergency action.',
+    consequences: 'All open trades are closed at current market price. Slippage may apply. Strategies are paused after flattening. This action cannot be undone.',
+    confirmKey:   'CONFIRM_FLATTEN_ALL',
+    icon:         '⚡',
+  },
+};
+
+function openSafetyModal(command) {
+  const cfg = COMMANDS[command];
+  if (!cfg) return;
+  currentCommand = command;
+
+  $('modal-title').textContent       = cfg.title;
+  $('modal-desc').textContent        = cfg.desc;
+  $('modal-consequences').textContent = cfg.consequences;
+  $('modal-confirm-key').textContent = cfg.confirmKey;
+  $('modal-icon').textContent        = cfg.icon;
+  $('modal-input').value             = '';
+
+  const execBtn = $('modal-exec-btn');
+  execBtn.disabled    = true;
+  execBtn.style.opacity   = '0.45';
+  execBtn.style.cursor    = 'not-allowed';
+
+  $('modal-overlay').classList.add('open');
+  setTimeout(() => $('modal-input').focus(), 100);
+}
+
+function closeModal() {
+  $('modal-overlay').classList.remove('open');
+  currentCommand = null;
+  $('modal-input').value = '';
+}
+
+function onModalInput() {
+  const cfg     = COMMANDS[currentCommand];
+  if (!cfg) return;
+  const val     = $('modal-input').value.trim();
+  const matches = val === cfg.confirmKey;
+  const execBtn = $('modal-exec-btn');
+  execBtn.disabled      = !matches;
+  execBtn.style.opacity = matches ? '1' : '0.45';
+  execBtn.style.cursor  = matches ? 'pointer' : 'not-allowed';
+  $('modal-input').style.borderColor = val.length === 0 ? 'var(--border)' : matches ? '#10b981' : '#f43f5e44';
+}
+
+async function executeConfirmedAction() {
+  if (!currentCommand) return;
+  const cfg = COMMANDS[currentCommand];
+  if (!cfg) return;
+
+  const val = $('modal-input').value.trim();
+  if (val !== cfg.confirmKey) return;
+
+  closeModal();
+
+  try {
+    const resp = await fetch('/api/v1/control/emergency', {
+      method:  'POST',
+      headers: {
+        'Content-Type':    'application/json',
+        'X-Quantara-Key':  WS_TOKEN,
+      },
+      body: JSON.stringify({ command: currentCommand || cfg.confirmKey.replace('CONFIRM_', '') }),
+    });
+
+    if (resp.ok) {
+      showToast(`✓ ${cfg.title} executed`, 'info');
+    } else {
+      const err = await resp.text();
+      showToast(`Command failed: ${resp.status} — ${err}`, 'critical');
+    }
+  } catch(e) {
+    showToast(`Network error: ${e.message}`, 'critical');
+  }
+}
+
+// Close modal on overlay click
+$('modal-overlay').addEventListener('click', e => {
+  if (e.target === $('modal-overlay')) closeModal();
+});
+
+// Keyboard: ESC to close
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+});
+
+/* ─────────────── Toasts ─────────────── */
+function showToast(message, level = 'info') {
+  const container = $('toast-container');
+  const toast     = document.createElement('div');
+  toast.className = `toast toast-${level}`;
+
+  const iconMap = { info: 'ℹ️', warning: '⚠️', critical: '🚨' };
+  toast.innerHTML = `
+    <span style="font-size:16px;line-height:1;">${iconMap[level] || 'ℹ️'}</span>
+    <div class="flex-1">
+      <p class="font-bold text-xs mb-0.5" style="color:${level === 'critical' ? '#f43f5e' : level === 'warning' ? '#f59e0b' : '#60a5fa'};">
+        ${level.toUpperCase()}
+      </p>
+      <p style="color:var(--text);">${message}</p>
+    </div>
+    <button onclick="this.parentElement.remove()" style="color:var(--muted);font-size:16px;line-height:1;background:none;border:none;cursor:pointer;padding:0;">×</button>
+  `;
+  container.appendChild(toast);
+
+  // Auto-dismiss (non-critical after 5s)
+  if (level !== 'critical') {
+    setTimeout(() => {
+      toast.classList.add('dismissing');
+      setTimeout(() => toast.remove(), 400);
+    }, 5000);
+  }
+}
+
+/* ─────────────── Mobile Tab Navigation ─────────────── */
+function switchTab(tab) {
+  // Hide all panels
+  document.querySelectorAll('.mob-panel').forEach(p => p.classList.add('hidden'));
+  // Show target
+  const panel = $(`mob-panel-${tab}`);
+  if (panel) panel.classList.remove('hidden');
+
+  // Update tab buttons
+  document.querySelectorAll('.mob-tab').forEach(btn => {
+    btn.classList.toggle('active-tab', btn.dataset.tab === tab);
+  });
+
+  // Resize charts on tab switch
+  setTimeout(() => {
+    if (tab === 'chart') {
+      const mContainer = $('chart-container-mobile');
+      if (chartMobile && mContainer) {
+        chartMobile.applyOptions({ width: mContainer.clientWidth, height: mContainer.clientHeight });
+      }
+    }
+  }, 50);
+}
+
+/* ─────────────── Formatters ─────────────── */
+function fmtMoney(val, signed = false) {
+  if (val == null || val === '') return '—';
+  const n = parseFloat(val);
+  if (isNaN(n)) return '—';
+  const abs = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (signed) return (n >= 0 ? '+' : '-') + '$' + abs;
+  return '$' + (n < 0 ? '-' : '') + abs;
+}
+
+function fmtPrice(val) {
+  if (val == null || val === '') return '—';
+  const n = parseFloat(val);
+  if (isNaN(n)) return '—';
+  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 });
+}
+
+function fmtPct(val) {
+  if (val == null) return '—';
+  return parseFloat(val).toFixed(1) + '%';
+}
+
+function setMetric(id, text) {
+  const el = $(id);
+  if (el) el.textContent = text;
+}
+
+function setMetricPnl(id, val) {
+  const el = $(id);
+  if (!el) return;
+  const n   = parseFloat(val);
+  el.textContent = fmtMoney(n, true);
+  el.style.color = n >= 0 ? '#10b981' : '#f43f5e';
+}
+
+/* ─────────────── Init ─────────────── */
+function init() {
+  buildTfButtons();
+  initChart();
+  lucide.createIcons();
+  connectTelemetryStream();
+
+  // Handle visibility change (reconnect on tab focus)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (!ws || ws.readyState === WebSocket.CLOSED)) {
+      wsBackoff = 1000;
+      connectTelemetryStream();
+    }
+  });
+}
+
+// Wait for DOM + CDN scripts
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[Unit]
+Description=Quantara Read-Only Gateway SSH Tunnel (ADR-23 Compliant)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ssh -N -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new -L 127.0.0.1:8002:127.0.0.1:8001 quantara@127.0.0.1
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

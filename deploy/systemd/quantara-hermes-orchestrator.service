@@ -1,0 +1,32 @@
+[Unit]
+Description=Quantara Hermes Autonomous Alpha Orchestrator (24/7 Cognitive Loop)
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/quantara
+Environment="PYTHONPATH=/opt/quantara:/opt/quantara/src"
+EnvironmentFile=-/opt/quantara/.env
+EnvironmentFile=-/home/quantara/.config/quantara/research.env
+
+# Code identity & startup commit audit
+ExecStartPre=/bin/sh -c 'echo "[$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)] Starting $(systemd-escape --unescape %%n) at commit $(git -C /opt/quantara rev-parse HEAD 2>/dev/null || echo unknown)"'
+
+ExecStart=/opt/quantara/.venv-host/bin/python3 scripts/run_hermes_alpha_orchestrator.py --all-pairs --sprint-timeout 600.0
+
+Restart=on-failure
+RestartSec=10s
+
+# Resource limits
+LimitNOFILE=65536
+MemoryHigh=3500M
+MemoryMax=4500M
+CPUQuota=300%
+
+# Logging
+StandardOutput=append:/opt/quantara/log/hermes_alpha_orchestrator.log
+StandardError=append:/opt/quantara/log/hermes_alpha_orchestrator.log
+
+[Install]
+WantedBy=default.target

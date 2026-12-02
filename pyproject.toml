@@ -1,0 +1,58 @@
+[project]
+name = "quantara"
+version = "0.2.0"
+description = "QUANTARA v0.2 — AI-native quantitative trading intelligence system."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "SQLAlchemy>=2.1,<3",
+    "alembic>=1.20,<2",
+    "discord.py>=2.3.0",
+    "httpx>=0.28.1",
+    "jinja2>=3.1.6",
+    "json-repair>=0.64.2",
+    "openbb>=4.7.2",
+    "psycopg[binary]>=3.3,<4",
+    "pyarrow==21.0.0",
+    "pydantic-settings>=2.15.0",
+]
+
+[project.scripts]
+quantara = "quantara:main"
+quantara-factory-worker = "quantara.factory.worker_cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.13",
+    "mypy>=1.17",
+    "pre-commit>=4.6.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.21,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = [".agents", ".kiro", ".venv", "notebooks", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[[tool.mypy.overrides]]
+module = "quantara.paper_runner"
+ignore_errors = true

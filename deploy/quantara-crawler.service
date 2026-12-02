@@ -1,0 +1,12 @@
+[Unit]
+Description=Quantara Autonomous Strategy Discovery Crawler
+After=network.target
+
+[Service]
+Type=oneshot
+User=jay
+WorkingDirectory=/opt/quantara
+Environment="PYTHONPATH=/opt/quantara/src"
+ExecStart=/opt/quantara/.venv/bin/python /opt/quantara/scripts/run_strategy_crawler.py --limit 5
+StandardOutput=journal
+StandardError=journal

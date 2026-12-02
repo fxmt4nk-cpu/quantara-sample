@@ -1,0 +1,18 @@
+[Unit]
+Description=Quantara Alpha Factory Strategy Telegram Bot (@quantara2_bot)
+After=network.target
+
+[Service]
+Type=simple
+User=jay
+WorkingDirectory=/opt/quantara
+Environment="PYTHONPATH=/opt/quantara/src"
+EnvironmentFile=/opt/quantara/.env.research
+ExecStart=/opt/quantara/.venv/bin/python -u /opt/quantara/scripts/run_strategy_bot.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

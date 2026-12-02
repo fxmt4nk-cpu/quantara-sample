@@ -1,0 +1,37 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Python & Virtual Environments
+.venv/
+.venv-host/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Runtime, Logs & Backups
+log/
+logs/
+run/
+backups/
+*.log
+*.pid
+
+# Large Market Data Archives
+data/historical/*.parquet
+data/stage2_queue.json
+data/stage2_queue.lock
+
+# OS & Editors
+.DS_Store
+.vscode/
+.idea/

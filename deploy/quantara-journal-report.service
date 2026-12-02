@@ -1,0 +1,18 @@
+[Unit]
+Description=Send Quantara's scheduled trade-journal report to Telegram
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jay
+Group=jay
+StateDirectory=quantara-journal-report
+StateDirectoryMode=0700
+WorkingDirectory=/opt/quantara
+Environment="PYTHONPATH=/opt/quantara/src"
+Environment="QUANTARA_JOURNAL_REPORT_STATE_FILE=/var/lib/quantara-journal-report/state.json"
+EnvironmentFile=/opt/quantara/.env.live
+ExecStart=/opt/quantara/.venv/bin/python /opt/quantara/scripts/send_trade_journal_report.py
+StandardOutput=journal
+StandardError=journal

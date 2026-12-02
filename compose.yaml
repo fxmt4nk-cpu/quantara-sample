@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: quantara_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      QUANTARA_APP_PASSWORD: ${QUANTARA_APP_PASSWORD:?Set QUANTARA_APP_PASSWORD in .env}
+      QUANTARA_MIGRATOR_PASSWORD: ${QUANTARA_MIGRATOR_PASSWORD:?Set QUANTARA_MIGRATOR_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - quantara_postgres_dev:/var/lib/postgresql
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quantara_bootstrap -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  quantara_postgres_dev:
