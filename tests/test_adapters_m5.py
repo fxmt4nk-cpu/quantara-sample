@@ -16,6 +16,7 @@ from quantara.cerberus.adapters import (
     MockHttpTransport,
     SimulatedPaperAdapter,
 )
+from quantara.cerberus.adapters.simulated import SimulatedExecutionConfig
 from quantara.fortress.types import (
     ApprovedOrderIntent,
     OrderIntent,
@@ -59,7 +60,12 @@ class TestBrokerAdapterProtocolCompliance:
     """Ensure all adapters satisfy runtime Protocol check (ADR-25)."""
 
     def test_simulated_adapter_satisfies_protocol(self) -> None:
-        adapter = SimulatedPaperAdapter()
+        adapter = SimulatedPaperAdapter(
+            config=SimulatedExecutionConfig(
+                use_bar_volume_cap=True,
+                min_fill_ratio=Decimal("0.01"),
+            )
+        )
         assert isinstance(adapter, BrokerAdapter)
 
     def test_coinbase_sandbox_adapter_satisfies_protocol(self) -> None:
@@ -72,7 +78,12 @@ class TestSimulatedPaperAdapterRealism:
 
     @pytest.mark.anyio
     async def test_market_buy_spread_crossing_and_dimensional_slippage(self) -> None:
-        adapter = SimulatedPaperAdapter()
+        adapter = SimulatedPaperAdapter(
+            config=SimulatedExecutionConfig(
+                use_bar_volume_cap=True,
+                min_fill_ratio=Decimal("0.01"),
+            )
+        )
         # Set market quote: bid=100.00, ask=100.10, mid=100.05, bar_vol=1000.0, atr=2.00
         adapter.set_market_quote(
             symbol="BTC",
@@ -117,7 +128,12 @@ class TestSimulatedPaperAdapterRealism:
 
     @pytest.mark.anyio
     async def test_market_sell_crosses_bid(self) -> None:
-        adapter = SimulatedPaperAdapter()
+        adapter = SimulatedPaperAdapter(
+            config=SimulatedExecutionConfig(
+                use_bar_volume_cap=True,
+                min_fill_ratio=Decimal("0.01"),
+            )
+        )
         adapter.set_market_quote(
             symbol="BTC",
             bid_price=Decimal("50000.00"),
@@ -143,7 +159,12 @@ class TestSimulatedPaperAdapterRealism:
     @pytest.mark.anyio
     async def test_volume_participation_cap_clips_order(self) -> None:
         """Volume participation capped at 5% of bar volume (ADR-14 / ADR-21)."""
-        adapter = SimulatedPaperAdapter()
+        adapter = SimulatedPaperAdapter(
+            config=SimulatedExecutionConfig(
+                use_bar_volume_cap=True,
+                min_fill_ratio=Decimal("0.01"),
+            )
+        )
         # Bar volume = 100.0 -> max allowed is 5.0
         adapter.set_market_quote(
             symbol="BTC",
@@ -169,7 +190,12 @@ class TestSimulatedPaperAdapterRealism:
 
     @pytest.mark.anyio
     async def test_limit_order_queue_and_resting_fill(self) -> None:
-        adapter = SimulatedPaperAdapter()
+        adapter = SimulatedPaperAdapter(
+            config=SimulatedExecutionConfig(
+                use_bar_volume_cap=True,
+                min_fill_ratio=Decimal("0.01"),
+            )
+        )
         adapter.set_market_quote(
             symbol="BTC",
             bid_price=Decimal("40000.00"),
@@ -207,7 +233,12 @@ class TestSimulatedPaperAdapterRealism:
 
     @pytest.mark.anyio
     async def test_order_cancellation(self) -> None:
-        adapter = SimulatedPaperAdapter()
+        adapter = SimulatedPaperAdapter(
+            config=SimulatedExecutionConfig(
+                use_bar_volume_cap=True,
+                min_fill_ratio=Decimal("0.01"),
+            )
+        )
         adapter.set_market_quote(
             symbol="BTC",
             bid_price=Decimal("100.00"),

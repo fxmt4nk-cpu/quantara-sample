@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -22,7 +23,11 @@ from quantara.cerberus.adapters.protocol import (
 )
 from quantara.fortress.types import ApprovedOrderIntent, OrderSide, OrderType, TimeInForce
 from quantara.market_data import _as_decimal
-from quantara.market_data.currency import CurrencyConverter, get_instrument_spec
+from quantara.market_data.currency import (
+    CurrencyConverter,
+    compute_instrument_execution_cost,
+    get_instrument_spec,
+)
 
 __all__ = [
     "SimulatedExecutionConfig",
@@ -46,6 +51,11 @@ class SimulatedExecutionConfig:
     enable_network_delay: bool = False
     default_cash_currency: str = "USD"
     default_base_currency: str = "BTC"
+    min_fill_ratio: Decimal = Decimal("1.0")
+    enforce_fresh_quotes: bool = False
+    max_quote_age_seconds: float = 300.0
+    use_bar_volume_cap: bool = False
+    use_instrument_cost_model: bool = True
 
 
 @dataclass
@@ -58,6 +68,8 @@ class SimulatedMarketQuote:
     bar_volume: Decimal
     atr: Decimal = Decimal("0.0")
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
+    quote_source: str = "unknown"
+    is_placeholder: bool = False
 
     @property
     def mid_price(self) -> Decimal:
@@ -85,6 +97,10 @@ class _SimulatedOrderInternal:
     avg_fill_price: Decimal | None = None
     fees: Decimal = Decimal("0")
     fee_currency: str = "USD"
+    slippage: Decimal = Decimal("0")
+    quote_timestamp: datetime | None = None
+    quote_source: str = "unknown"
+    rejection_reason: str | None = None
     queue_volume_needed: Decimal = Decimal("0")
     queue_volume_accumulated: Decimal = Decimal("0")
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -128,6 +144,9 @@ class SimulatedPaperAdapter(BrokerAdapter):
         bar_volume: Decimal,
         atr: Decimal = Decimal("0.0"),
         instrument_id: UUID | None = None,
+        timestamp: datetime | None = None,
+        quote_source: str = "live_bridge",
+        is_placeholder: bool = False,
     ) -> None:
         """Update top-of-book and bar volume for an instrument."""
         if bid_price <= Decimal("0") or ask_price <= Decimal("0"):
@@ -143,13 +162,21 @@ class SimulatedPaperAdapter(BrokerAdapter):
             ask_price=ask_price,
             bar_volume=bar_volume,
             atr=atr,
+            timestamp=timestamp or datetime.now(UTC),
+            quote_source=quote_source,
+            is_placeholder=is_placeholder,
         )
         if instrument_id is not None:
             self._instrument_symbols[instrument_id] = symbol
 
-    def _quantize_price(self, price: Decimal, side: OrderSide) -> Decimal:
-        """Adverse quantization to tick_size (ROUND_UP for Buys, ROUND_DOWN for Sells)."""
+    def _quantize_price(
+        self, price: Decimal, side: OrderSide, symbol: str | None = None
+    ) -> Decimal:
+        """Adverse quantization to instrument tick_size (ROUND_UP for Buys, ROUND_DOWN for Sells)."""
         tick = self.config.tick_size
+        if symbol:
+            with contextlib.suppress(KeyError):
+                tick = get_instrument_spec(symbol).tick_size
         rounding = ROUND_UP if side == OrderSide.BUY else ROUND_DOWN
         return (price / tick).quantize(Decimal("1"), rounding=rounding) * tick
 
@@ -158,6 +185,7 @@ class SimulatedPaperAdapter(BrokerAdapter):
         side: OrderSide,
         quote: SimulatedMarketQuote,
         is_maker: bool = False,
+        symbol: str | None = None,
     ) -> Decimal:
         """Compute realistic fill price applying spread crossing and dimensional slippage.
         Follows ADR-14 and ADR-21 realism models.
@@ -180,7 +208,7 @@ class SimulatedPaperAdapter(BrokerAdapter):
         else:
             raw_fill = base_price - slippage_price
 
-        return self._quantize_price(raw_fill, side)
+        return self._quantize_price(raw_fill, side, symbol=symbol or quote.symbol)
 
     async def _simulate_latency(self) -> None:
         """Inject network transport and matching engine latency."""
@@ -237,6 +265,7 @@ class SimulatedPaperAdapter(BrokerAdapter):
                 requested_qty=raw_intent.quantity,
                 limit_price=raw_intent.limit_price,
                 state=BrokerOrderState.REJECTED,
+                rejection_reason=f"No active market quote for symbol {symbol}",
             )
             self._orders[client_order_id] = rejected_order
             self._orders_by_broker_id[broker_order_id] = rejected_order
@@ -245,7 +274,47 @@ class SimulatedPaperAdapter(BrokerAdapter):
                 broker_order_id=broker_order_id,
                 state=BrokerOrderState.REJECTED,
                 submitted_at=datetime.now(UTC),
-                message=f"No active market quote for symbol {symbol}",
+                message=rejected_order.rejection_reason,
+            )
+
+        # Fail-closed quote quality checks (Phase 0.1)
+        quote_reject_reason: str | None = None
+        if quote.is_placeholder or quote.quote_source in ("placeholder", "default", "fallback"):
+            quote_reject_reason = (
+                f"Rejected placeholder/default quote (source={quote.quote_source})"
+            )
+        elif quote.bid_price <= Decimal("0") or quote.ask_price <= Decimal("0") or quote.ask_price < quote.bid_price:
+            quote_reject_reason = "Invalid quote bid/ask"
+        elif self.config.enforce_fresh_quotes:
+            age_sec = (datetime.now(UTC) - quote.timestamp).total_seconds()
+            if age_sec > self.config.max_quote_age_seconds:
+                quote_reject_reason = (
+                    f"Stale market quote (age {age_sec:.1f}s > max {self.config.max_quote_age_seconds:.1f}s)"
+                )
+
+        if quote_reject_reason is not None:
+            rejected_order = _SimulatedOrderInternal(
+                client_order_id=client_order_id,
+                broker_order_id=broker_order_id,
+                symbol=symbol,
+                side=raw_intent.side,
+                order_type=raw_intent.order_type,
+                time_in_force=raw_intent.time_in_force,
+                requested_qty=raw_intent.quantity,
+                limit_price=raw_intent.limit_price,
+                state=BrokerOrderState.REJECTED,
+                quote_timestamp=quote.timestamp,
+                quote_source=quote.quote_source,
+                rejection_reason=quote_reject_reason,
+            )
+            self._orders[client_order_id] = rejected_order
+            self._orders_by_broker_id[broker_order_id] = rejected_order
+            return BrokerOrderAck(
+                client_order_id=client_order_id,
+                broker_order_id=broker_order_id,
+                state=BrokerOrderState.REJECTED,
+                submitted_at=datetime.now(UTC),
+                message=quote_reject_reason,
             )
 
         order_record = _SimulatedOrderInternal(
@@ -258,6 +327,8 @@ class SimulatedPaperAdapter(BrokerAdapter):
             requested_qty=raw_intent.quantity,
             limit_price=raw_intent.limit_price,
             state=BrokerOrderState.OPEN,
+            quote_timestamp=quote.timestamp,
+            quote_source=quote.quote_source,
         )
 
         if raw_intent.order_type == OrderType.MARKET:
@@ -273,35 +344,75 @@ class SimulatedPaperAdapter(BrokerAdapter):
             broker_order_id=broker_order_id,
             state=order_record.state,
             submitted_at=order_record.created_at,
+            message=order_record.rejection_reason,
         )
 
     def _execute_market_order(
         self, order: _SimulatedOrderInternal, quote: SimulatedMarketQuote
     ) -> None:
-        """Fill market order immediately respecting participation cap and slippage."""
-        # Volume participation ceiling (ADR-14 / ADR-21)
-        # For OTC FX where exchange volume is not reported (volume <= 0), use institutional tier baseline
-        effective_vol = quote.bar_volume if quote.bar_volume > Decimal("0") else Decimal("1000000.0")
-        max_allowed_qty = effective_vol * self.config.max_volume_participation_pct
+        """Fill market order immediately respecting liquidity ceiling, min fill ratio, and per-instrument costs."""
+        spec = get_instrument_spec(order.symbol)
+        if self.config.use_bar_volume_cap:
+            effective_vol = (
+                quote.bar_volume if quote.bar_volume > Decimal("0") else Decimal("1000000.0")
+            )
+            max_allowed_qty = effective_vol * self.config.max_volume_participation_pct
+        else:
+            max_allowed_qty = spec.max_order_units
+
         fill_qty = min(order.requested_qty, max_allowed_qty)
 
-        if fill_qty <= Decimal("0"):
-            order.state = BrokerOrderState.EXPIRED
+        if order.requested_qty <= Decimal("0") or fill_qty <= Decimal("0"):
+            order.state = BrokerOrderState.REJECTED
+            order.rejection_reason = "Zero fillable quantity"
             order.updated_at = datetime.now(UTC)
             return
 
-        fill_price = self._compute_fill_price(order.side, quote, is_maker=False)
-        fee = fill_qty * fill_price * self.config.taker_fee_pct
+        fill_ratio = fill_qty / order.requested_qty
+        if fill_ratio < self.config.min_fill_ratio:
+            order.state = BrokerOrderState.REJECTED
+            order.rejection_reason = (
+                f"Fill ratio {fill_ratio:.4f} below minimum {self.config.min_fill_ratio}"
+            )
+            order.updated_at = datetime.now(UTC)
+            return
+
+        fill_price = self._compute_fill_price(
+            order.side, quote, is_maker=False, symbol=order.symbol
+        )
+        cash_curr = self.config.default_cash_currency
+        quotes_map = self._get_quotes_map()
+
+        base_touch = quote.ask_price if order.side == OrderSide.BUY else quote.bid_price
+        slippage_quote = abs(fill_price - base_touch) * fill_qty * spec.contract_size
+        slippage_account = CurrencyConverter.convert(
+            amount=slippage_quote,
+            from_currency=spec.quote_currency,
+            to_currency=cash_curr,
+            market_quotes=quotes_map,
+        )
+
+        if self.config.use_instrument_cost_model:
+            _, fee = compute_instrument_execution_cost(
+                symbol=order.symbol,
+                fill_qty=fill_qty,
+                fill_price=fill_price,
+                account_currency=cash_curr,
+                market_quotes=quotes_map,
+            )
+        else:
+            fee = fill_qty * fill_price * self.config.taker_fee_pct
 
         order.filled_qty = fill_qty
         order.avg_fill_price = fill_price
         order.fees = fee
+        order.fee_currency = cash_curr
+        order.slippage = slippage_account
         order.updated_at = datetime.now(UTC)
 
         if fill_qty == order.requested_qty:
             order.state = BrokerOrderState.FILLED
         else:
-            # Excess is cancelled due to liquidity cap
             order.state = BrokerOrderState.PARTIALLY_FILLED
 
         self._update_balances_and_positions(order.symbol, order.side, fill_qty, fill_price, fee)
@@ -353,11 +464,22 @@ class SimulatedPaperAdapter(BrokerAdapter):
             if fill_triggered:
                 fill_price = order.limit_price
                 fill_qty = order.requested_qty
-                fee = fill_qty * fill_price * self.config.maker_fee_pct
+                cash_curr = self.config.default_cash_currency
+                if self.config.use_instrument_cost_model:
+                    _, fee = compute_instrument_execution_cost(
+                        symbol=order.symbol,
+                        fill_qty=fill_qty,
+                        fill_price=fill_price,
+                        account_currency=cash_curr,
+                        market_quotes=self._get_quotes_map(),
+                    )
+                else:
+                    fee = fill_qty * fill_price * self.config.maker_fee_pct
 
                 order.filled_qty = fill_qty
                 order.avg_fill_price = fill_price
                 order.fees = fee
+                order.fee_currency = cash_curr
                 order.state = BrokerOrderState.FILLED
                 order.updated_at = datetime.now(UTC)
 
@@ -535,6 +657,26 @@ class SimulatedPaperAdapter(BrokerAdapter):
             fee_currency=order.fee_currency,
             updated_at=order.updated_at,
         )
+
+    def get_order_metadata(self, client_order_id: str) -> dict[str, Any]:
+        """Return execution quality metadata (quote source/timestamp, slippage, rejection_reason)."""
+        order = self._orders.get(client_order_id)
+        if not order:
+            return {}
+        fill_ratio = (
+            order.filled_qty / order.requested_qty
+            if order.requested_qty > Decimal("0")
+            else Decimal("0")
+        )
+        return {
+            "requested_qty": order.requested_qty,
+            "filled_qty": order.filled_qty,
+            "fill_ratio": fill_ratio,
+            "quote_timestamp": order.quote_timestamp,
+            "quote_source": order.quote_source,
+            "slippage": order.slippage,
+            "rejection_reason": order.rejection_reason,
+        }
 
     async def fetch_open_positions(self) -> Sequence[BrokerPosition]:
         """Fetch active positions."""

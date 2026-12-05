@@ -273,184 +273,28 @@ class StrategyKnowledgeBase:
             return False
 
     def seed_initial_champions(self) -> int:
-        """Seed the 5 active Champions into the knowledge base if not already present."""
-        champions = [
-            {
-                "strategy_id": "asian_reversion_eurusd",
-                "symbol": "EUR/USD",
-                "timeframe": "M15",
-                "regime_type": "ASIAN_RANGE_MEAN_REVERSION",
-                "conditions": {
-                    "session_window": "00:00-07:00 UTC",
-                    "days_of_week": ["MON", "TUE", "WED", "THU", "FRI"],
-                    "spread_filter": "Current <= 1.5 pips",
-                },
-                "parameters": {
-                    "rsi_period": 14,
-                    "rsi_oversold": 28,
-                    "bollinger_std": 2.0,
-                    "stop_atr_k": 1.5,
-                    "breakeven_at_r": 1.0,
-                },
-                "validation_metrics": {
-                    "mean_test_sharpe": 1.84,
-                    "holdout_sharpe": 1.62,
-                    "generalization_ratio": 0.88,
-                    "win_rate": 0.64,
-                    "max_drawdown_pct": 2.1,
-                },
-                "gate_verdict": "PROMOTED",
-                "reason_codes": ["ALL_GATES_PASSED"],
-                "ai_failure_analysis": "Passed all 5 ADR validation gates. Exploits low-volatility liquidity exhaustion in Asian session.",
-                "ai_learned_rules": [
-                    "Asian mean reversion on EUR/USD succeeds strictly between 00:00-07:00 UTC when ATR is compressed.",
-                    "Must abort trade immediately if London pre-market momentum (07:00 UTC) triggers a breakout candle.",
-                ],
-            },
-            {
-                "strategy_id": "london_orb_gbpusd",
-                "symbol": "GBP/USD",
-                "timeframe": "M15",
-                "regime_type": "LONDON_OPEN_LIQUIDITY_SWEEP",
-                "conditions": {
-                    "session_window": "07:30-10:30 UTC",
-                    "days_of_week": ["MON", "TUE", "WED", "THU"],
-                    "spread_filter": "Current <= 1.8 pips",
-                },
-                "parameters": {
-                    "kill_zone": "LONDON_OPEN",
-                    "swing_lookback_bars": 12,
-                    "buffer_ticks": 3,
-                    "breakeven_at_r": 1.0,
-                },
-                "validation_metrics": {
-                    "mean_test_sharpe": 2.10,
-                    "holdout_sharpe": 1.85,
-                    "generalization_ratio": 0.88,
-                    "win_rate": 0.58,
-                    "max_drawdown_pct": 2.8,
-                },
-                "gate_verdict": "PROMOTED",
-                "reason_codes": ["ALL_GATES_PASSED"],
-                "ai_failure_analysis": "Passed all 5 ADR validation gates. Exploits liquidity sweep of Asian session high/low during London open.",
-                "ai_learned_rules": [
-                    "GBP/USD sweeps Asian extreme before 09:00 UTC. Best entries occur after first M15 candle sweeps the level and closes back inside.",
-                    "Friday London sessions have higher false breakout rates ahead of US afternoon data; reduce risk.",
-                ],
-            },
-            {
-                "strategy_id": "sweep_break_xauusd",
-                "symbol": "XAU/USD",
-                "timeframe": "M15",
-                "regime_type": "METALS_LIQUIDITY_SWEEP",
-                "conditions": {
-                    "session_window": "12:30-16:00 UTC",
-                    "days_of_week": ["TUE", "WED", "THU"],
-                    "spread_filter": "Current <= 30 cents",
-                },
-                "parameters": {
-                    "internal_length": 5,
-                    "stop_type": "swing_extreme",
-                    "buffer_ticks": 3,
-                    "lookback_bars": 8,
-                },
-                "validation_metrics": {
-                    "mean_test_sharpe": 1.95,
-                    "holdout_sharpe": 1.74,
-                    "generalization_ratio": 0.89,
-                    "win_rate": 0.55,
-                    "max_drawdown_pct": 3.4,
-                },
-                "gate_verdict": "PROMOTED",
-                "reason_codes": ["ALL_GATES_PASSED"],
-                "ai_failure_analysis": "Passed all 5 ADR validation gates. Captures aggressive institutional liquidity sweeps during US/London overlap.",
-                "ai_learned_rules": [
-                    "Gold liquidity sweeps must clear previous session pivot by at least 15 cents to ensure real institutional stop-run.",
-                    "Never trade Gold within 5 minutes of high-impact US macro events (CPI/NFP) due to catastrophic spread blowout.",
-                ],
-            },
-            {
-                "strategy_id": "ny_silverbullet_eurusd",
-                "symbol": "EUR/USD",
-                "timeframe": "M15",
-                "regime_type": "NY_SILVER_BULLET_FVG",
-                "conditions": {
-                    "session_window": "14:00-15:00 UTC",
-                    "days_of_week": ["MON", "TUE", "WED", "THU", "FRI"],
-                    "spread_filter": "Current <= 1.2 pips",
-                },
-                "parameters": {
-                    "fvg_min_pips": 5,
-                    "kill_zone": "NY_AM_BULLET",
-                    "stop_atr_k": 1.2,
-                    "breakeven_at_r": 1.0,
-                },
-                "validation_metrics": {
-                    "mean_test_sharpe": 1.88,
-                    "holdout_sharpe": 1.69,
-                    "generalization_ratio": 0.90,
-                    "win_rate": 0.61,
-                    "max_drawdown_pct": 2.4,
-                },
-                "gate_verdict": "PROMOTED",
-                "reason_codes": ["ALL_GATES_PASSED"],
-                "ai_failure_analysis": "Passed all 5 ADR validation gates. Exploits 14:00-15:00 UTC algorithmic Fair Value Gap rebalancing.",
-                "ai_learned_rules": [
-                    "The 14:00-15:00 UTC NY Silver Bullet window has 60%+ rebalance accuracy if preceding London trend is intact.",
-                ],
-            },
-            {
-                "strategy_id": "asian_reversion_usdjpy",
-                "symbol": "USD/JPY",
-                "timeframe": "M15",
-                "regime_type": "ASIAN_RANGE_MEAN_REVERSION",
-                "conditions": {
-                    "session_window": "00:00-06:00 UTC",
-                    "days_of_week": ["MON", "TUE", "WED", "THU"],
-                    "spread_filter": "Current <= 1.4 pips",
-                },
-                "parameters": {
-                    "rsi_period": 14,
-                    "rsi_oversold": 25,
-                    "bollinger_std": 2.0,
-                    "stop_atr_k": 1.4,
-                    "breakeven_at_r": 1.0,
-                },
-                "validation_metrics": {
-                    "mean_test_sharpe": 1.76,
-                    "holdout_sharpe": 1.55,
-                    "generalization_ratio": 0.88,
-                    "win_rate": 0.63,
-                    "max_drawdown_pct": 2.2,
-                },
-                "gate_verdict": "PROMOTED",
-                "reason_codes": ["ALL_GATES_PASSED"],
-                "ai_failure_analysis": "Passed all 5 ADR validation gates. Mean reversion on Tokyo session tight ranges with carry alignment.",
-                "ai_learned_rules": [
-                    "USD/JPY mean reversion requires Tokyo range <= 35 pips. If Tokyo range expands above 50 pips early, disable reversion.",
-                ],
-            },
-        ]
+        """Disabled in Phase 3.1: never seed hardcoded synthetic champions as trusted KB rows.
 
-        seeded = 0
-        for champ in champions:
-            sym_str = str(champ["symbol"])
-            strat_str = str(champ["strategy_id"])
-            existing = self.query_trials(symbol=sym_str, gate_verdict="PROMOTED", limit=5)
-            if any(e["strategy_id"] == strat_str for e in existing):
-                continue
-            self.record_trial(
-                strategy_id=strat_str,
-                symbol=sym_str,
-                timeframe=str(champ["timeframe"]),
-                regime_type=str(champ["regime_type"]),
-                conditions=dict(champ["conditions"]),  # type: ignore[arg-type]
-                parameters=dict(champ["parameters"]),  # type: ignore[arg-type]
-                validation_metrics=dict(champ["validation_metrics"]),  # type: ignore[arg-type]
-                gate_verdict=str(champ["gate_verdict"]),
-                reason_codes=list(champ["reason_codes"]),
-                ai_failure_analysis=str(champ["ai_failure_analysis"]),
-                ai_learned_rules=list(champ["ai_learned_rules"]),
-            )
-            seeded += 1
-        return seeded
+        Marks any legacy seeded rows as untrusted (is_trusted=FALSE) without deleting data.
+        """
+        self.demote_unverified_seeded_champions()
+        return 0
+
+    def demote_unverified_seeded_champions(self) -> int:
+        """Mark legacy hardcoded champion seeds as is_trusted=FALSE without deleting."""
+        try:
+            with self.engine.begin() as conn:
+                res = conn.execute(
+                    text(
+                        """
+                        UPDATE experiments.strategy_knowledge_base
+                        SET is_trusted = FALSE
+                        WHERE is_trusted = TRUE
+                          AND ai_failure_analysis LIKE 'Passed all 5 ADR validation gates.%'
+                        """
+                    )
+                )
+                return int(res.rowcount or 0)
+        except Exception as exc:
+            logger.debug("demote_unverified_seeded_champions skipped: %s", exc)
+            return 0

@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 def test_migration_history_has_one_explicit_mt5_lifecycle_head() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert scripts.get_heads() == ["0021_skb_integrity_and_trust_flags"]
+    assert scripts.get_heads() == ["0023_phase1_trade_decisions_and_exits"]
     baseline = scripts.get_revision("0001_data_foundation")
     assert baseline is not None
     assert baseline.down_revision is None

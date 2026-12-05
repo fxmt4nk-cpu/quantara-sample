@@ -32,7 +32,13 @@ from quantara.fortress.types import (
     TimeInForce,
 )
 from quantara.market_data import NormalizedCandle, Timeframe, _as_decimal
+from quantara.market_data.currency import compute_instrument_execution_cost
 from quantara.strategies.spec import StrategySpec
+from quantara.trading.accountability import (
+    TradeDecisionRecord,
+    build_trade_decision_payload,
+    normalize_exit_reason_code,
+)
 from quantara.trading.currency import CurrencyConverter, get_instrument_spec
 from quantara.trading.drift import (
     BacktestExpectation,
@@ -120,6 +126,7 @@ class PaperTradingPipeline:
         self.current_cash = self.initial_cash
         self.current_position_qty = Decimal("0")
         self.current_entry_price = Decimal("0")
+        self.current_entry_fee = Decimal("0")
         self.current_stop_loss: Decimal | None = None
         self.current_take_profit: Decimal | None = None
 
@@ -195,6 +202,15 @@ class PaperTradingPipeline:
             self.current_take_profit = None
         else:
             self.current_take_profit = take_profit
+
+    def _consume_entry_fee(self, close_qty: Decimal, total_abs_qty: Decimal) -> Decimal:
+        """Allocate and consume proportional entry fee when closing or reducing a position."""
+        if total_abs_qty <= Decimal("0") or self.current_entry_fee <= Decimal("0"):
+            return Decimal("0")
+        ratio = min(Decimal("1"), close_qty / total_abs_qty)
+        allocated = self.current_entry_fee * ratio
+        self.current_entry_fee = max(Decimal("0"), self.current_entry_fee - allocated)
+        return allocated
 
     def get_account_risk_snapshot(self, current_price: Decimal) -> AccountRiskSnapshot:
         """Construct real-time financial snapshot for FORTRESS evaluation with accurate FX conversion."""
@@ -416,13 +432,16 @@ class PaperTradingPipeline:
                     to_currency="USD",
                     market_quotes=quotes_map,
                 )
-                exit_fee_quote = close_qty * exit_price * Decimal("0.00005")
-                exit_fee_account = CurrencyConverter.convert(
-                    amount=exit_fee_quote,
-                    from_currency=spec.quote_currency,
-                    to_currency="USD",
+                _, exit_fee_account = compute_instrument_execution_cost(
+                    symbol=self.symbol,
+                    fill_qty=close_qty,
+                    fill_price=exit_price,
+                    account_currency="USD",
                     market_quotes=quotes_map,
                 )
+                entry_fee_alloc = self.current_entry_fee
+                self.current_entry_fee = Decimal("0")
+                net_pnl_account = gross_account - entry_fee_alloc - exit_fee_account
                 realized_account = gross_account - exit_fee_account
                 new_cash_balance = self.current_cash + realized_account
 
@@ -463,6 +482,9 @@ class PaperTradingPipeline:
                             feature_context_version="fc_v1",
                             decision_reason=f"Automated {exit_reason} trigger",
                             data_mode=self.data_mode,
+                            entry_fee=entry_fee_alloc,
+                            exit_fee=exit_fee_account,
+                            net_pnl=net_pnl_account,
                             decision_bar_close_at=candle.availability_time,
                             broker_tick_at=broker_tick_time,
                         )
@@ -586,13 +608,15 @@ class PaperTradingPipeline:
                         to_currency="USD",
                         market_quotes=quotes_map,
                     )
-                    fee_quote = close_qty * exit_fill_price * Decimal("0.00005")
-                    fee_account = CurrencyConverter.convert(
-                        amount=fee_quote,
-                        from_currency=spec.quote_currency,
-                        to_currency="USD",
+                    _, fee_account = compute_instrument_execution_cost(
+                        symbol=self.symbol,
+                        fill_qty=close_qty,
+                        fill_price=exit_fill_price,
+                        account_currency="USD",
                         market_quotes=quotes_map,
                     )
+                    entry_fee_alloc = self._consume_entry_fee(close_qty, curr_abs)
+                    net_pnl_account = gross_account - entry_fee_alloc - fee_account
                     realized_account = gross_account - fee_account
                     new_cash = self.current_cash + realized_account
 
@@ -628,6 +652,9 @@ class PaperTradingPipeline:
                             remaining_entry_price=rem_entry,
                             remaining_unrealized_pnl=Decimal("0"),
                             new_cash_balance=new_cash,
+                            entry_fee=entry_fee_alloc,
+                            exit_fee=fee_account,
+                            net_pnl=net_pnl_account,
                             market_state_id=(
                                 f"replay_{market_state.market_state_id[:57]}"
                                 if self.data_mode == "HISTORICAL_REPLAY"
@@ -720,13 +747,15 @@ class PaperTradingPipeline:
                         to_currency="USD",
                         market_quotes=quotes_map,
                     )
-                    fee_quote = close_qty * exit_fill_price * Decimal("0.00005")
-                    fee_account = CurrencyConverter.convert(
-                        amount=fee_quote,
-                        from_currency=spec.quote_currency,
-                        to_currency="USD",
+                    _, fee_account = compute_instrument_execution_cost(
+                        symbol=self.symbol,
+                        fill_qty=close_qty,
+                        fill_price=exit_fill_price,
+                        account_currency="USD",
                         market_quotes=quotes_map,
                     )
+                    entry_fee_alloc = self._consume_entry_fee(close_qty, curr_abs)
+                    net_pnl_account = gross_account - entry_fee_alloc - fee_account
                     realized_account = gross_account - fee_account
                     new_cash = self.current_cash + realized_account
 
@@ -756,6 +785,9 @@ class PaperTradingPipeline:
                             remaining_entry_price=Decimal("0"),
                             remaining_unrealized_pnl=Decimal("0"),
                             new_cash_balance=new_cash,
+                            entry_fee=entry_fee_alloc,
+                            exit_fee=fee_account,
+                            net_pnl=net_pnl_account,
                             market_state_id=(
                                 f"replay_{market_state.market_state_id[:57]}"
                                 if self.data_mode == "HISTORICAL_REPLAY"
@@ -951,13 +983,79 @@ class PaperTradingPipeline:
 
                 # 5. CERBERUS Gateway Registration
                 order_record = self.gateway.register_intent(approved_intent)
+                decision_reason = (
+                    f"{self.strategy_id} {side.value.upper()} {self.symbol} @ {mid_price} "
+                    f"(SL={sig_sl}, TP={sig_tp}, mode={self.data_mode})"
+                )
                 if self.journal is not None:
                     self.journal.record_order(
                         order_record,
                         self.account_id,
                         self.strategy_id,
                         self.instrument_id,
+                        decision_reason=decision_reason,
                     )
+                    try:
+                        gov = self.journal.get_governance_context(self.strategy_id, self.account_id)
+                        now_utc = datetime.now(UTC)
+                        tick_age = (
+                            (now_utc - broker_tick_time).total_seconds()
+                            if broker_tick_time is not None
+                            else None
+                        )
+                        bar_age = (now_utc - candle.availability_time).total_seconds()
+                        stop_dist = (
+                            abs(mid_price - sig_sl) if sig_sl is not None else None
+                        )
+                        planned_r = (
+                            (abs(sig_tp - mid_price) / stop_dist)
+                            if (sig_tp is not None and stop_dist and stop_dist > Decimal("0"))
+                            else None
+                        )
+                        theme_val = (
+                            getattr(self.strategy_spec, "theme", None)
+                            if self.strategy_spec is not None
+                            else None
+                        )
+                        payload = build_trade_decision_payload(
+                            client_order_id=order_record.client_order_id,
+                            order_id=order_record.order_id,
+                            strategy_id=self.strategy_id,
+                            account_id=self.account_id,
+                            symbol=self.symbol,
+                            side=side.value,
+                            decision_bar_close_at=candle.availability_time,
+                            data_mode=self.data_mode,
+                            decision_reason=decision_reason,
+                            structure_hash=gov.get("structure_hash"),
+                            params_hash=gov.get("params_hash"),
+                            enrollment_id=gov.get("enrollment_id"),
+                            approval_id=gov.get("approval_id"),
+                            enrolled_by=gov.get("enrolled_by"),
+                            approved_at=gov.get("approved_at"),
+                            evidence_packet_id=gov.get("evidence_packet_id"),
+                            scope=gov.get("scope"),
+                            features=getattr(market_state, "features", None) or {},
+                            theme=str(theme_val) if theme_val is not None else None,
+                            planned_entry=mid_price,
+                            planned_stop=sig_sl,
+                            planned_target=sig_tp,
+                            planned_r_multiple=planned_r,
+                            risk_percent=getattr(self.policy_config, "risk_per_trade_pct", None),
+                            sizing_inputs={
+                                "equity": str(self.current_cash),
+                                "stop_distance": str(stop_dist) if stop_dist is not None else None,
+                                "quantity": str(intent.quantity),
+                            },
+                            expected_win_rate=gov.get("expected_win_rate"),
+                            expected_expectancy=gov.get("expected_expectancy"),
+                            tick_age_seconds=tick_age,
+                            bar_age_seconds=bar_age,
+                            warmup_status="WARM",
+                        )
+                        self.journal.record_trade_decision(TradeDecisionRecord.from_payload(payload))
+                    except Exception as exc:
+                        logger.warning("Failed to persist trade decision record: %s", exc)
 
                 # Mark submitted
                 self.gateway.mark_submitted(order_record.order_id)
@@ -1000,21 +1098,38 @@ class PaperTradingPipeline:
 
                     gross_pnl = Decimal("0.0")
                     realized_pnl = Decimal("0.0")
+                    net_pnl = Decimal("0.0")
+                    entry_fee_val = Decimal("0.0")
+                    exit_fee_val = Decimal("0.0")
                     execution_kind = "ENTRY"
 
-                    fee_usd = CurrencyConverter.convert(
-                        amount=status.fees,
-                        from_currency=spec.quote_currency,
-                        to_currency="USD",
-                        market_quotes=quotes_map,
+                    fee_usd = (
+                        status.fees
+                        if status.fee_currency == "USD"
+                        else CurrencyConverter.convert(
+                            amount=status.fees,
+                            from_currency=status.fee_currency or spec.quote_currency,
+                            to_currency="USD",
+                            market_quotes=quotes_map,
+                        )
                     ) if status.fees else Decimal("0.0")
+
+                    adapter_meta: dict[str, Any] = (
+                        self.adapter.get_order_metadata(ack.client_order_id)
+                        if hasattr(self.adapter, "get_order_metadata")
+                        else {}
+                    )
 
                     # Update internal position & cash
                     if side == OrderSide.BUY:
                         if self.current_position_qty < Decimal("0"):  # Cover short
-                            close_qty = min(abs(self.current_position_qty), fill_qty)
+                            curr_abs = abs(self.current_position_qty)
+                            close_qty = min(curr_abs, fill_qty)
                             gross_quote = (self.current_entry_price - fill_price) * close_qty * spec.contract_size
                             gross_pnl = CurrencyConverter.convert(gross_quote, spec.quote_currency, "USD", quotes_map)
+                            entry_fee_val = self._consume_entry_fee(close_qty, curr_abs)
+                            exit_fee_val = fee_usd
+                            net_pnl = gross_pnl - entry_fee_val - exit_fee_val
                             realized_pnl = gross_pnl - fee_usd
                             self.current_cash += realized_pnl
                             execution_kind = "EXIT_SHORT"
@@ -1032,12 +1147,18 @@ class PaperTradingPipeline:
                                 total_cost = (self.current_position_qty * self.current_entry_price) + (fill_qty * fill_price)
                                 self.current_entry_price = total_cost / (self.current_position_qty + fill_qty)
                             self.current_position_qty += fill_qty
+                            self.current_entry_fee += fee_usd
+                            entry_fee_val = fee_usd
                             self.current_cash -= fee_usd
                     else:  # OrderSide.SELL
                         if self.current_position_qty > Decimal("0"):  # Close long
-                            close_qty = min(self.current_position_qty, fill_qty)
+                            curr_abs = self.current_position_qty
+                            close_qty = min(curr_abs, fill_qty)
                             gross_quote = (fill_price - self.current_entry_price) * close_qty * spec.contract_size
                             gross_pnl = CurrencyConverter.convert(gross_quote, spec.quote_currency, "USD", quotes_map)
+                            entry_fee_val = self._consume_entry_fee(close_qty, curr_abs)
+                            exit_fee_val = fee_usd
+                            net_pnl = gross_pnl - entry_fee_val - exit_fee_val
                             realized_pnl = gross_pnl - fee_usd
                             self.current_cash += realized_pnl
                             execution_kind = "EXIT_LONG"
@@ -1055,6 +1176,8 @@ class PaperTradingPipeline:
                                 total_cost = (abs(self.current_position_qty) * self.current_entry_price) + (fill_qty * fill_price)
                                 self.current_entry_price = total_cost / (abs(self.current_position_qty) + fill_qty)
                             self.current_position_qty -= fill_qty
+                            self.current_entry_fee += fee_usd
+                            entry_fee_val = fee_usd
                             self.current_cash -= fee_usd
 
                     # Calculate exact mark-to-market unrealized PnL in USD
@@ -1084,7 +1207,7 @@ class PaperTradingPipeline:
                             risk_evaluation_id=approved_intent.evaluation_id,
                             fill_price=fill_price,
                             fill_quantity=fill_qty,
-                            fee=status.fees,
+                            fee=fee_usd,
                             fee_currency="USD",
                             filled_at=datetime.now(UTC),
                             realized_pnl=realized_pnl,
@@ -1093,6 +1216,22 @@ class PaperTradingPipeline:
                             data_mode=self.data_mode,
                             decision_bar_close_at=candle.availability_time,
                             broker_tick_at=broker_tick_time,
+                            requested_quantity=adapter_meta.get("requested_qty", intent.quantity),
+                            fill_ratio=adapter_meta.get("fill_ratio", Decimal("1.0")),
+                            quote_timestamp=adapter_meta.get("quote_timestamp", broker_tick_time),
+                            quote_source=adapter_meta.get("quote_source", "live_bridge" if self.data_mode == "LIVE_FEED" else "replay"),
+                            entry_fee=entry_fee_val,
+                            exit_fee=exit_fee_val,
+                            slippage=adapter_meta.get("slippage", Decimal("0.0")),
+                            net_pnl=net_pnl,
+                            exit_reason_code=(
+                                normalize_exit_reason_code(execution_kind)
+                                if execution_kind != "ENTRY"
+                                else None
+                            ),
+                            exit_reason_detail=(
+                                notes if execution_kind != "ENTRY" else decision_reason
+                            ),
                         )
                         self.journal.record_execution(exec_record)
                         self.journal.update_paper_position(

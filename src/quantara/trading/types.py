@@ -16,7 +16,43 @@ __all__ = [
     "EnrolledStrategy",
     "CausalExecutionRecord",
     "PipelineStepReport",
+    "compute_evidence_grade",
 ]
+
+
+def compute_evidence_grade(
+    *,
+    data_mode: str,
+    fill_ratio: Decimal = Decimal("1.0"),
+    fees_verified: bool = True,
+    reconciled: bool = True,
+    has_quality_flag: bool = False,
+    known_bad: bool = False,
+    filled_at: datetime | None = None,
+    fix_effective_at: datetime | None = None,
+) -> str:
+    """Compute Phase 0.4 evidence grade (A, B, C, or X) for an execution or round trip.
+
+    Rules:
+    - X: excluded known-bad or before fix_effective_at.
+    - C: non-LIVE_FEED (replay/degraded/unknown), partial fill (fill_ratio < 1.0), or unreconciled.
+    - B: LIVE_FEED + full fill + reconciled, but has one quality flag or unverified fees.
+    - A: LIVE_FEED + full fill + verified fees + reconciled + no quality flags.
+    """
+    if known_bad:
+        return "X"
+    if (
+        fix_effective_at is not None
+        and filled_at is not None
+        and _ensure_utc(filled_at, field_name="filled_at")
+        < _ensure_utc(fix_effective_at, field_name="fix_effective_at")
+    ):
+        return "X"
+    if data_mode != "LIVE_FEED" or fill_ratio < Decimal("1.0") or not reconciled:
+        return "C"
+    if has_quality_flag or not fees_verified:
+        return "B"
+    return "A"
 
 
 @dataclass(frozen=True)
@@ -83,6 +119,17 @@ class CausalExecutionRecord:
     data_mode: str = "HISTORICAL_REPLAY"
     decision_bar_close_at: datetime | None = None
     broker_tick_at: datetime | None = None
+    requested_quantity: Decimal | None = None
+    fill_ratio: Decimal = Decimal("1.0")
+    quote_timestamp: datetime | None = None
+    quote_source: str | None = None
+    entry_fee: Decimal = Decimal("0.0")
+    exit_fee: Decimal = Decimal("0.0")
+    slippage: Decimal = Decimal("0.0")
+    net_pnl: Decimal | None = None
+    evidence_grade: str | None = None
+    exit_reason_code: str | None = None
+    exit_reason_detail: str | None = None
 
     def __post_init__(self) -> None:
         if self.data_mode not in ("LIVE_FEED", "HISTORICAL_REPLAY", "UNKNOWN"):
@@ -99,6 +146,12 @@ class CausalExecutionRecord:
                 "broker_tick_at",
                 _ensure_utc(self.broker_tick_at, field_name="broker_tick_at"),
             )
+        if self.quote_timestamp is not None:
+            object.__setattr__(
+                self,
+                "quote_timestamp",
+                _ensure_utc(self.quote_timestamp, field_name="quote_timestamp"),
+            )
         object.__setattr__(
             self, "fill_price", _as_decimal(self.fill_price, field_name="fill_price")
         )
@@ -113,6 +166,41 @@ class CausalExecutionRecord:
         object.__setattr__(
             self, "gross_pnl", _as_decimal(self.gross_pnl, field_name="gross_pnl")
         )
+        object.__setattr__(
+            self, "fill_ratio", _as_decimal(self.fill_ratio, field_name="fill_ratio")
+        )
+        object.__setattr__(
+            self, "entry_fee", _as_decimal(self.entry_fee, field_name="entry_fee")
+        )
+        object.__setattr__(
+            self, "exit_fee", _as_decimal(self.exit_fee, field_name="exit_fee")
+        )
+        object.__setattr__(
+            self, "slippage", _as_decimal(self.slippage, field_name="slippage")
+        )
+        if self.requested_quantity is not None:
+            object.__setattr__(
+                self,
+                "requested_quantity",
+                _as_decimal(self.requested_quantity, field_name="requested_quantity"),
+            )
+        if self.net_pnl is not None:
+            object.__setattr__(
+                self, "net_pnl", _as_decimal(self.net_pnl, field_name="net_pnl")
+            )
+        if self.evidence_grade is None:
+            object.__setattr__(
+                self,
+                "evidence_grade",
+                compute_evidence_grade(
+                    data_mode=self.data_mode,
+                    fill_ratio=self.fill_ratio,
+                    fees_verified=True,
+                    reconciled=True,
+                    has_quality_flag=(self.quote_source in (None, "unknown")),
+                    filled_at=self.filled_at,
+                ),
+            )
 
 
 @dataclass(frozen=True)

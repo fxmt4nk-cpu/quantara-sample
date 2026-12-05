@@ -312,7 +312,7 @@ async def test_cfd_short_accounting():
     pos = (await adapter.fetch_open_positions())[0]
     assert pos.quantity == Decimal("-10000.0")
     assert pos.entry_price == order.avg_fill_price
-    assert pos.entry_price == Decimal("1.11")
+    assert pos.entry_price == Decimal("1.11944")
     assert adapter._balances["USD"] < initial_cash  # Fee deducted, no spot notional credit!
 
     # Check margin locked

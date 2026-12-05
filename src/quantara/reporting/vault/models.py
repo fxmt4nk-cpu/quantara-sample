@@ -15,6 +15,7 @@ class TradeRow:
     execution_kind: str | None
     realized_pnl: Decimal
     data_mode: str
+    evidence_grade: str | None = None
 
 
 @dataclass(frozen=True)

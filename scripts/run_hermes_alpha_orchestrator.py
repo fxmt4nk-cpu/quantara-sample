@@ -44,6 +44,10 @@ from quantara.control.discord_bridge import get_discord_bridge
 from quantara.control.discord_transport import get_discord_transport
 from quantara.factory.funnel import FactoryFunnelTracker, FunnelStatus
 from quantara.factory.heartbeat import FactoryHeartbeat
+from quantara.factory.hermes_context import (
+    build_hermes_live_context,
+    format_hermes_prompt_context,
+)
 from quantara.factory.knowledge_base import StrategyKnowledgeBase
 from quantara.factory.macro_engine import MacroNewsEngine
 from quantara.factory.prometheus import _validate_symbol_allowed
@@ -424,6 +428,11 @@ class HermesAlphaOrchestrator:
         )
         if self._last_blocker_context:
             user_prompt += f"\nCRITICAL: Previous trial was blocked by: {self._last_blocker_context}. Avoid this specific issue."
+        try:
+            live_ctx = build_hermes_live_context(self.kb.engine)
+            user_prompt += "\n" + format_hermes_prompt_context(live_ctx) + "\n"
+        except Exception as exc:
+            logger.debug("Hermes live context skipped: %s", exc)
         if theme:
             user_prompt += f"\nTarget Theme selected by Research Allocator: '{theme}'. Align hypothesis with this theme.\n"
         # Rotate structural/parameter exploration seed so LLM avoids repeating identical 9/21/1.5 defaults

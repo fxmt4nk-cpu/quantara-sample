@@ -44,6 +44,13 @@ class OptionBTradeRecord:
     decision_bar_close_at: datetime | None = None
     broker_tick_at: datetime | None = None
     timeframe_seconds: int = 900  # Default 15m
+    net_pnl: Decimal | None = None
+    evidence_grade: str = "A"
+
+    @property
+    def effective_pnl(self) -> Decimal:
+        """Net P&L after all fees and slippage, falling back to realized_pnl."""
+        return self.net_pnl if self.net_pnl is not None else self.realized_pnl
 
     @property
     def is_live_feed(self) -> bool:
@@ -181,7 +188,12 @@ def evaluate_option_b_strategy_trades(
     unknown_count = 0
 
     for t in trades:
-        if t.data_mode == "HISTORICAL_REPLAY" or t.market_state_id.startswith("replay_") or t.filled_at < LIVE_FEED_CUTOVER_TIMESTAMP:
+        if t.evidence_grade != "A":
+            if t.evidence_grade == "C" or t.data_mode == "HISTORICAL_REPLAY":
+                replay_count += 1
+            else:
+                unknown_count += 1
+        elif t.data_mode == "HISTORICAL_REPLAY" or t.market_state_id.startswith("replay_") or t.filled_at < LIVE_FEED_CUTOVER_TIMESTAMP:
             replay_count += 1
         elif t.data_mode == "UNKNOWN":
             unknown_count += 1
@@ -200,10 +212,10 @@ def evaluate_option_b_strategy_trades(
     daily_pnls: dict[date, Decimal] = {}
     for t in live_trades:
         d = t.filled_at.astimezone(UTC).date()
-        daily_pnls[d] = daily_pnls.get(d, Decimal("0.0")) + t.realized_pnl
+        daily_pnls[d] = daily_pnls.get(d, Decimal("0.0")) + t.effective_pnl
 
     distinct_days = len(daily_pnls)
-    net_pnl = sum((t.realized_pnl for t in live_trades), Decimal("0.0"))
+    net_pnl = sum((t.effective_pnl for t in live_trades), Decimal("0.0"))
 
     # Fail closed on sample size or distinct trading days
     if n_live < 30 or distinct_days < 10:
@@ -259,7 +271,7 @@ def evaluate_option_b_strategy_trades(
         )
 
     # Realized trade distributions
-    pnls = [t.realized_pnl for t in live_trades]
+    pnls = [t.effective_pnl for t in live_trades]
     wins = [p for p in pnls if p > Decimal("0")]
     losses = [abs(p) for p in pnls if p < Decimal("0")]
     n_wins = len(wins)

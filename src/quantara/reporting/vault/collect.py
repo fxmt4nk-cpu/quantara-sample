@@ -39,10 +39,23 @@ ORDER BY es.strategy_id, es.active DESC, es.enrolled_at DESC;
 """)
 
 SQL_COMPLETED_TRADES = text("""
-SELECT o.strategy_id, e.filled_at, e.execution_kind, e.realized_pnl, e.data_mode
+SELECT o.strategy_id,
+       e.filled_at,
+       e.execution_kind,
+       COALESCE(e.net_pnl, e.realized_pnl) AS effective_pnl,
+       e.data_mode,
+       COALESCE(
+           (SELECT eo.evidence_grade
+            FROM trading.execution_evidence_overrides eo
+            WHERE eo.fill_id = e.fill_id
+            ORDER BY eo.created_at DESC
+            LIMIT 1),
+           e.evidence_grade
+       ) AS effective_grade
 FROM trading.executions e
 JOIN trading.active_orders o ON o.order_id = e.order_id
-WHERE e.realized_pnl IS NOT NULL AND e.realized_pnl <> 0
+WHERE COALESCE(e.net_pnl, e.realized_pnl) IS NOT NULL
+  AND COALESCE(e.net_pnl, e.realized_pnl) <> 0
 ORDER BY e.filled_at ASC;
 """)
 
@@ -94,17 +107,20 @@ def group_and_classify_trades(
         }
     )
 
-    for strat_id, filled_at, exec_kind, pnl, data_mode in raw_trades:
+    for row in raw_trades:
+        strat_id, filled_at, exec_kind, pnl, data_mode = row[:5]
+        evidence_grade = row[5] if len(row) > 5 else ("A" if data_mode == "LIVE_FEED" else "C")
         entry = grouped[strat_id]
         trade = TradeRow(
             filled_at=filled_at,
             execution_kind=exec_kind,
             realized_pnl=pnl,
             data_mode=data_mode,
+            evidence_grade=evidence_grade,
         )
         entry["all_trades"].append(trade)
 
-        if data_mode == "LIVE_FEED":
+        if data_mode == "LIVE_FEED" and evidence_grade == "A":
             entry["live_count"] += 1
             entry["live_pnl"] += pnl
             if entry["last_live_at"] is None or filled_at > entry["last_live_at"]:
@@ -112,8 +128,10 @@ def group_and_classify_trades(
             entry["live_trades"].append(trade)
         elif data_mode == "HISTORICAL_REPLAY":
             entry["replay_count"] += 1
-        else:
+        elif data_mode == "UNKNOWN" or evidence_grade == "X":
             entry["unknown_count"] += 1
+        else:
+            entry["replay_count"] += 1
 
     return grouped
 
@@ -139,6 +157,7 @@ def calculate_option_b_stats(
             realized_pnl=t.realized_pnl,
             filled_at=t.filled_at,
             data_mode=t.data_mode,
+            evidence_grade=t.evidence_grade or ("A" if t.data_mode == "LIVE_FEED" else "C"),
             origin="production",
         )
         for t in trades

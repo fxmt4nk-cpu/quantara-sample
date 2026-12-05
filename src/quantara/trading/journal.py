@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -10,7 +11,16 @@ from uuid import UUID, uuid4
 from sqlalchemy import Connection, Engine, text
 
 from quantara.cerberus.types import CerberusOrderRecord
-from quantara.trading.types import CausalExecutionRecord, PaperAccount
+from quantara.trading.accountability import (
+    TradeDecisionRecord,
+    normalize_exit_reason_code,
+    resolve_governance_context,
+)
+from quantara.trading.types import (
+    CausalExecutionRecord,
+    PaperAccount,
+    compute_evidence_grade,
+)
 
 __all__ = ["SQLAlchemyExecutionJournal"]
 
@@ -139,6 +149,7 @@ class SQLAlchemyExecutionJournal:
         strategy_id: str,
         instrument_id: UUID,
         *,
+        decision_reason: str | None = None,
         connection: Connection | None = None,
     ) -> None:
         """Persist new order into trading.active_orders."""
@@ -148,12 +159,12 @@ class SQLAlchemyExecutionJournal:
                 order_id, idempotency_key, client_order_id, broker_order_id,
                 strategy_id, account_id, instrument_id, side, order_type,
                 quantity, limit_price, current_state, filled_quantity,
-                avg_fill_price, total_fees, created_at, updated_at
+                avg_fill_price, total_fees, created_at, updated_at, decision_reason
             ) VALUES (
                 :order_id, :idempotency_key, :client_order_id, :broker_order_id,
                 :strategy_id, :account_id, :instrument_id, :side, :order_type,
                 :quantity, :limit_price, :current_state, :filled_quantity,
-                :avg_fill_price, :total_fees, :created_at, :updated_at
+                :avg_fill_price, :total_fees, :created_at, :updated_at, :decision_reason
             )
             """
         )
@@ -176,6 +187,7 @@ class SQLAlchemyExecutionJournal:
             "total_fees": order.cumulative_fees,
             "created_at": now,
             "updated_at": now,
+            "decision_reason": decision_reason,
         }
 
         if connection is not None:
@@ -312,14 +324,20 @@ class SQLAlchemyExecutionJournal:
                 risk_evaluation_id, reconciliation_id, fill_price,
                 fill_quantity, fee, fee_currency, filled_at, recorded_at,
                 realized_pnl, gross_pnl, execution_kind,
-                data_mode, decision_bar_close_at, broker_tick_at
+                data_mode, decision_bar_close_at, broker_tick_at,
+                requested_quantity, fill_ratio, quote_timestamp, quote_source,
+                entry_fee, exit_fee, slippage, net_pnl, evidence_grade,
+                exit_reason_code, exit_reason_detail
             ) VALUES (
                 :fill_id, :order_id, :client_order_id, :broker_fill_id,
                 :market_state_id, :feature_context_version, :intent_id,
                 :risk_evaluation_id, :reconciliation_id, :fill_price,
                 :fill_quantity, :fee, :fee_currency, :filled_at, CURRENT_TIMESTAMP,
                 :realized_pnl, :gross_pnl, :execution_kind,
-                :data_mode, :decision_bar_close_at, :broker_tick_at
+                :data_mode, :decision_bar_close_at, :broker_tick_at,
+                :requested_quantity, :fill_ratio, :quote_timestamp, :quote_source,
+                :entry_fee, :exit_fee, :slippage, :net_pnl, :evidence_grade,
+                :exit_reason_code, :exit_reason_detail
             )
             """
         )
@@ -367,6 +385,27 @@ class SQLAlchemyExecutionJournal:
                     "data_mode": getattr(record, "data_mode", "HISTORICAL_REPLAY"),
                     "decision_bar_close_at": getattr(record, "decision_bar_close_at", None),
                     "broker_tick_at": getattr(record, "broker_tick_at", None),
+                    "requested_quantity": getattr(record, "requested_quantity", None)
+                    or record.fill_quantity,
+                    "fill_ratio": getattr(record, "fill_ratio", Decimal("1.0")),
+                    "quote_timestamp": getattr(record, "quote_timestamp", None),
+                    "quote_source": getattr(record, "quote_source", None),
+                    "entry_fee": getattr(record, "entry_fee", Decimal("0.0")),
+                    "exit_fee": getattr(record, "exit_fee", Decimal("0.0")),
+                    "slippage": getattr(record, "slippage", Decimal("0.0")),
+                    "net_pnl": (
+                        record.net_pnl
+                        if getattr(record, "net_pnl", None) is not None
+                        else getattr(record, "realized_pnl", Decimal("0.0"))
+                    ),
+                    "evidence_grade": getattr(record, "evidence_grade", None)
+                    or compute_evidence_grade(
+                        data_mode=getattr(record, "data_mode", "HISTORICAL_REPLAY"),
+                        fill_ratio=getattr(record, "fill_ratio", Decimal("1.0")),
+                        filled_at=record.filled_at,
+                    ),
+                    "exit_reason_code": getattr(record, "exit_reason_code", None),
+                    "exit_reason_detail": getattr(record, "exit_reason_detail", None),
                 },
             )
             conn.execute(
@@ -414,7 +453,7 @@ class SQLAlchemyExecutionJournal:
             "reconciliation_id": recon_id,
             "order_id": order_id,
             "client_order_id": client_order_id,
-            "discrepancy_type": discrepancy_type,
+            "discrepancy_type": discrepancy_type[:64],
             "resolved": resolved,
             "resolution_notes": notes,
             "reconciled_at": now,
@@ -543,6 +582,17 @@ class SQLAlchemyExecutionJournal:
         data_mode: str = "HISTORICAL_REPLAY",
         decision_bar_close_at: datetime | None = None,
         broker_tick_at: datetime | None = None,
+        entry_fee: Decimal = Decimal("0.0"),
+        exit_fee: Decimal | None = None,
+        slippage: Decimal = Decimal("0.0"),
+        net_pnl: Decimal | None = None,
+        requested_quantity: Decimal | None = None,
+        fill_ratio: Decimal = Decimal("1.0"),
+        quote_timestamp: datetime | None = None,
+        quote_source: str | None = None,
+        evidence_grade: str | None = None,
+        exit_reason_code: str | None = None,
+        exit_reason_detail: str | None = None,
         connection: Connection | None = None,
     ) -> tuple[UUID, UUID]:
         """Atomically record an exit order, order event, execution fill, position update, and account balance.
@@ -588,6 +638,15 @@ class SQLAlchemyExecutionJournal:
             )
             """
         )
+        eff_exit_fee = exit_fee if exit_fee is not None else fee
+        eff_net_pnl = (
+            net_pnl if net_pnl is not None else (gross_pnl - entry_fee - eff_exit_fee)
+        )
+        eff_grade = evidence_grade or compute_evidence_grade(
+            data_mode=data_mode,
+            fill_ratio=fill_ratio,
+            filled_at=filled_at,
+        )
         insert_exec_sql = text(
             """
             INSERT INTO trading.executions (
@@ -596,14 +655,20 @@ class SQLAlchemyExecutionJournal:
                 risk_evaluation_id, reconciliation_id, fill_price,
                 fill_quantity, fee, fee_currency, filled_at, recorded_at,
                 realized_pnl, gross_pnl, execution_kind,
-                data_mode, decision_bar_close_at, broker_tick_at
+                data_mode, decision_bar_close_at, broker_tick_at,
+                requested_quantity, fill_ratio, quote_timestamp, quote_source,
+                entry_fee, exit_fee, slippage, net_pnl, evidence_grade,
+                exit_reason_code, exit_reason_detail
             ) VALUES (
                 :fill_id, :order_id, :client_order_id, :broker_fill_id,
                 :market_state_id, :feature_context_version, :intent_id,
                 :risk_evaluation_id, NULL, :fill_price,
                 :fill_quantity, :fee, :fee_currency, :filled_at, :recorded_at,
                 :realized_pnl, :gross_pnl, :execution_kind,
-                :data_mode, :decision_bar_close_at, :broker_tick_at
+                :data_mode, :decision_bar_close_at, :broker_tick_at,
+                :requested_quantity, :fill_ratio, :quote_timestamp, :quote_source,
+                :entry_fee, :exit_fee, :slippage, :net_pnl, :evidence_grade,
+                :exit_reason_code, :exit_reason_detail
             )
             ON CONFLICT (fill_id) DO NOTHING
             """
@@ -703,6 +768,18 @@ class SQLAlchemyExecutionJournal:
                     "data_mode": data_mode,
                     "decision_bar_close_at": decision_bar_close_at,
                     "broker_tick_at": broker_tick_at,
+                    "requested_quantity": requested_quantity or quantity,
+                    "fill_ratio": fill_ratio,
+                    "quote_timestamp": quote_timestamp,
+                    "quote_source": quote_source,
+                    "entry_fee": entry_fee,
+                    "exit_fee": eff_exit_fee,
+                    "slippage": slippage,
+                    "net_pnl": eff_net_pnl,
+                    "evidence_grade": eff_grade,
+                    "exit_reason_code": exit_reason_code
+                    or normalize_exit_reason_code(execution_kind),
+                    "exit_reason_detail": exit_reason_detail or decision_reason,
                 },
             )
 
@@ -736,3 +813,49 @@ class SQLAlchemyExecutionJournal:
             return _exec_tx(connection)
         with self._engine.begin() as conn:
             return _exec_tx(conn)
+
+    def get_governance_context(self, strategy_id: str, account_id: UUID) -> dict[str, Any]:
+        """Fetch governance and evidence packet metadata for a strategy/account."""
+        with self._engine.connect() as conn:
+            return resolve_governance_context(
+                conn, strategy_id=strategy_id, account_id=account_id
+            )
+
+    def record_trade_decision(
+        self,
+        record: TradeDecisionRecord,
+        *,
+        connection: Connection | None = None,
+    ) -> None:
+        """Persist immutable entry decision record into trading.trade_decisions."""
+        sql = text(
+            """
+            INSERT INTO trading.trade_decisions (
+                client_order_id, order_id, strategy_id, account_id, symbol, side,
+                decision_bar_close_at, data_mode, decision_reason, canonical_json, decision_sha256
+            ) VALUES (
+                :client_order_id, :order_id, :strategy_id, :account_id, :symbol, :side,
+                :decision_bar_close_at, :data_mode, :decision_reason,
+                CAST(:canonical_json AS JSONB), :decision_sha256
+            )
+            ON CONFLICT (client_order_id) DO NOTHING
+            """
+        )
+        params = {
+            "client_order_id": record.client_order_id,
+            "order_id": record.order_id,
+            "strategy_id": record.strategy_id,
+            "account_id": record.account_id,
+            "symbol": record.symbol,
+            "side": record.side,
+            "decision_bar_close_at": record.decision_bar_close_at,
+            "data_mode": record.data_mode,
+            "decision_reason": record.decision_reason,
+            "canonical_json": json.dumps(record.canonical_json, sort_keys=True, default=str),
+            "decision_sha256": record.decision_sha256,
+        }
+        if connection is not None:
+            connection.execute(sql, params)
+        else:
+            with self._engine.begin() as conn:
+                conn.execute(sql, params)

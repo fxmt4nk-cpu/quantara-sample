@@ -13,6 +13,9 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
+from quantara.analytics.pnl_attribution import mask_account_identifier
+from quantara.trading.accountability import normalize_exit_reason_code
+
 HISTORICAL_ANALYSIS_DAYS = 90
 MIN_PATTERN_SAMPLE = 5
 MIN_RECOMMENDATION_SAMPLE = 20
@@ -94,19 +97,27 @@ def _mt5_exit_reason_label(entry: Mapping[str, Any]) -> str:
 
 
 def classify_trade_outcome(entry: Mapping[str, Any]) -> dict[str, str]:
-    """Classify why a trade was executed, trailed, closed, and its logical technical/fundamental reason."""
-    strategy = str(entry.get("strategy_id") or "UNKNOWN").lower()
+    """Evidence-only trade outcome summary (never guesses from strategy name or canned estimates)."""
+    strategy = str(entry.get("strategy_id") or "UNKNOWN")
     symbol = str(entry.get("symbol") or "N/A").upper()
     side = str(entry.get("side") or "").upper()
-    reason_label = entry.get("broker_exit_reason_label") or _mt5_exit_reason_label(entry)
+    reason_label = str(
+        entry.get("exit_reason_code")
+        or entry.get("broker_exit_reason_label")
+        or _mt5_exit_reason_label(entry)
+    )
+    exit_detail = entry.get("exit_reason_detail")
     decision_reason = entry.get("decision_reason")
+    data_mode = str(entry.get("data_mode") or "UNKNOWN")
+    evidence_grade = str(entry.get("evidence_grade") or "UNKNOWN")
 
     pnl_val = Decimal("0")
-    if entry.get("realized_pnl") is not None:
+    raw_pnl = entry.get("net_pnl") if entry.get("net_pnl") is not None else entry.get("realized_pnl")
+    if raw_pnl is not None:
         with contextlib.suppress(Exception):
-            pnl_val = Decimal(str(entry["realized_pnl"]))
+            pnl_val = Decimal(str(raw_pnl))
 
-    # 1. Why Executed
+    # 1. Why Executed (strictly from recorded decision_reason; never guessed from strategy name)
     why_executed = None
     if decision_reason:
         try:
@@ -130,88 +141,38 @@ def classify_trade_outcome(entry: Mapping[str, Any]) -> dict[str, str]:
             why_executed = str(decision_reason)
 
     if not why_executed:
-        if "arlf" in strategy or "asian" in strategy:
-            why_executed = f"ARLF Asian session range boundary fade on {symbol} {side}"
-        elif "silverbullet" in strategy or "ict" in strategy:
-            why_executed = (
-                f"ICT Silver Bullet liquidity sweep and fair value gap on {symbol} {side}"
-            )
-        elif "sweep" in strategy or "break" in strategy:
-            why_executed = f"Liquidity sweep and structure break on {symbol} {side}"
-        elif "diamond" in strategy:
-            why_executed = f"Diamond chart pattern technical breakout on {symbol} {side}"
-        elif "rsi" in strategy:
-            why_executed = f"RSI momentum extreme mean-reversion on {symbol} {side}"
-        else:
-            strat_label = entry.get("strategy_id") or "Autonomous"
-            why_executed = f"{strat_label} {side} signal on {symbol}"
+        why_executed = f"unknown (no decision record for {strategy} {side} {symbol})"
 
-    # 2. Why Closed & Trailed
-    if reason_label == "STOP_LOSS":
-        if pnl_val > 0:
-            why_closed = "Trailed Stop Loss locked profit"
-            why_trailed = "Stop ratcheted to lock gains after reaching profit threshold"
-        elif pnl_val == 0:
-            why_closed = "Breakeven Stop triggered"
-            why_trailed = "Stop moved to entry price at +1.0R, exited flat"
-        else:
-            why_closed = "Hard Stop Loss triggered"
-            why_trailed = "Price never reached +1.0R breakeven threshold before initial stop hit"
-    elif reason_label == "TAKE_PROFIT":
-        why_closed = "Take Profit target filled"
-        why_trailed = "Target reached directly without trailing stop intervention"
-    elif reason_label in ("CLIENT", "EXPERT"):
-        why_closed = "Time-stop / Session expiration (48-bar hold limit)"
-        why_trailed = "Trade timed out before reaching stop or take profit"
-    elif reason_label == "STOP_OUT":
-        why_closed = "Margin stop-out threshold reached"
-        why_trailed = "N/A (forced margin liquidation)"
+    # 2. Why Closed & Trailed (strictly from recorded exit_reason_code / detail)
+    norm_code = normalize_exit_reason_code(reason_label)
+    if exit_detail:
+        why_closed = f"{norm_code}: {exit_detail}"
+    elif norm_code != "UNKNOWN":
+        why_closed = f"{norm_code} (recorded exit code)"
+    elif reason_label and reason_label != "UNKNOWN":
+        why_closed = f"Broker/client exit ({reason_label})"
     else:
-        why_closed = f"Broker exit ({reason_label})"
-        why_trailed = "Standard bracket risk management"
+        why_closed = "unknown"
 
-    # 3. Technical Reason (P&L Hypothesis Attribution)
-    if pnl_val > 0:
-        if "arlf" in strategy or "asian" in strategy:
-            technical_reason = (
-                "Mean-reversion validated: Asian session boundary sweep rejected; order flow "
-                "rotated cleanly back to session equilibrium (fair value)."
-            )
-        elif "silverbullet" in strategy or "ict" in strategy:
-            technical_reason = (
-                "Liquidity displacement confirmed: Fair value gap re-test triggered institutional "
-                "expansion into target liquidity pool."
-            )
-        elif "sweep" in strategy or "break" in strategy:
-            technical_reason = "Liquidity sweep confirmed: Stop run triggered strong momentum reversal in intended direction."
-        elif "diamond" in strategy or "trend" in strategy or "ema" in strategy:
-            technical_reason = "Trend momentum continuation: Order flow aligned with primary market structure expansion."
-        else:
-            technical_reason = "Technical setup confirmed: Price action respected key support/resistance boundaries."
-    elif pnl_val < 0:
-        if "arlf" in strategy or "asian" in strategy:
-            technical_reason = (
-                "Hypothesis breakdown (Breakout instead of Reversion): Asian session boundary failed "
-                "to contain price; institutional momentum expanded through level with zero pullback."
-            )
-        elif "silverbullet" in strategy or "ict" in strategy:
-            technical_reason = "Market structure invalidation: Price failed to respect fair value gap and swept opposite swing point."
-        elif "sweep" in strategy or "break" in strategy:
-            technical_reason = "False sweep / Continuation: Anticipated liquidity sweep turned into sustained breakout continuation against position."
-        elif "diamond" in strategy or "trend" in strategy or "ema" in strategy:
-            technical_reason = (
-                "Trend exhaustion / Reversal: Counter-trend liquidity absorbed breakout momentum."
-            )
-        else:
-            technical_reason = (
-                "Adverse excursion: Market price moved past risk threshold before filling target."
-            )
+    trail_note = entry.get("trail_event")
+    if trail_note:
+        why_trailed = str(trail_note)
+    elif norm_code == "STOP_LOSS" and exit_detail and "trail" in str(exit_detail).lower():
+        why_trailed = str(exit_detail)
     else:
-        technical_reason = (
-            "Breakeven resolution: Price returned to entry price after initial favorable move."
-        )
+        why_trailed = "unknown (no trailing stop event recorded)"
 
-    # 4. Fundamental / Macro Context
+    # 3. Technical Reason (evidence-only, no strategy-name keyword guessing)
+    fill_ratio = entry.get("fill_ratio")
+    evidence_parts = [f"mode={data_mode}", f"grade={evidence_grade}", f"exit={norm_code}"]
+    if fill_ratio is not None and Decimal(str(fill_ratio)) < Decimal("1"):
+        evidence_parts.append(f"partial_fill={fill_ratio}")
+    if norm_code == "UNKNOWN":
+        technical_reason = f"unknown ({', '.join(evidence_parts)}, net_pnl={pnl_val:.2f})"
+    else:
+        technical_reason = f"Measured execution outcome ({', '.join(evidence_parts)}, net_pnl={pnl_val:.2f})"
+
+    # 4. Fundamental / Macro Context (UTC timestamp only unless macro event attached)
     filled_at_dt = None
     filled_at_str = entry.get("filled_at") or entry.get("recorded_at")
     if filled_at_str:
@@ -220,28 +181,24 @@ def classify_trade_outcome(entry: Mapping[str, Any]) -> dict[str, str]:
                 str(filled_at_str).replace("Z", "+00:00")
             ).astimezone(UTC)
 
-    if filled_at_dt:
-        hour = filled_at_dt.hour
-        if 12 <= hour <= 16:
-            fundamental_context = "US Session window / High-volatility economic news window (US economic releases active)."
-        elif 7 <= hour <= 10:
-            fundamental_context = "London Session opening window / European liquidity transition."
-        elif 0 <= hour <= 6:
-            fundamental_context = "Asian Session window / Consolidating overnight liquidity (typically low volatility)."
-        else:
-            fundamental_context = "Off-peak session hours / Pure technical market order flow (no major regional opens)."
+    macro_event = entry.get("macro_event")
+    if macro_event:
+        fundamental_context = str(macro_event)
+    elif filled_at_dt:
+        fundamental_context = f"UTC hour {filled_at_dt.hour:02d}:00 (macro context unknown)"
     else:
-        fundamental_context = "Market technical order flow (standard session conditions)."
+        fundamental_context = "unknown"
 
-    # 5. Spread Drag
-    fee = entry.get("fee")
-    fee_val = Decimal(str(fee)) if fee is not None else Decimal("0")
-    if symbol in ("XAUUSD", "GOLD"):
-        spread_drag = f"Estimated broker spread drag ~$0.25–$0.35 on 0.01 lot (fee: ${fee_val:.2f})"
-    elif "BTC" in symbol or "ETH" in symbol:
-        spread_drag = f"Crypto broker spread drag (fee: ${fee_val:.2f})"
-    else:
-        spread_drag = f"FX spread drag ~1.5–2.5 pips on micro-lot (fee: ${fee_val:.2f})"
+    # 5. Actual Measured Costs (never canned spread estimates)
+    entry_fee = Decimal(str(entry.get("entry_fee") or "0"))
+    exit_fee = Decimal(str(entry.get("exit_fee") or "0"))
+    slippage = Decimal(str(entry.get("slippage") or "0"))
+    fee_val = Decimal(str(entry.get("fee") or "0"))
+    total_fees = entry_fee + exit_fee if (entry_fee or exit_fee) else fee_val
+    spread_drag = (
+        f"measured fees=${total_fees:.4f} (entry=${entry_fee:.4f}, exit=${exit_fee:.4f}), "
+        f"slippage=${slippage:.4f}"
+    )
 
     return {
         "why_executed": why_executed,
@@ -274,7 +231,8 @@ def format_journal_telegram_message(
     totals_str = "None"
     if realized_totals:
         totals_str = ", ".join(
-            f"{t.get('broker_account', 'MT5')}: {t.get('net_realized_pnl', '0')} {t.get('currency', 'USD')}"
+            f"{mask_account_identifier(str(t.get('broker_account') or 'MT5'))}: "
+            f"{t.get('net_realized_pnl', '0')} {t.get('currency', 'USD')}"
             for t in realized_totals
         )
 

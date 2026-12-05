@@ -380,12 +380,12 @@ def test_classify_trade_outcome_profit_and_loss_attribution() -> None:
         "filled_at": "2026-11-05T03:30:00Z",
     }
     attrs = classify_trade_outcome(profit_entry)
-    assert attrs["why_closed"] == "Take Profit target filled"
-    assert "Mean-reversion validated" in attrs["technical_reason"]
-    assert "Asian Session" in attrs["fundamental_context"]
-    assert "spread drag" in attrs["spread_drag"].lower()
+    assert attrs["why_closed"] == "TAKE_PROFIT (recorded exit code)"
+    assert "exit=TAKE_PROFIT" in attrs["technical_reason"]
+    assert "UTC hour 03:00" in attrs["fundamental_context"]
+    assert "measured fees=" in attrs["spread_drag"].lower()
 
-    # 2. Losing ARLF trade
+    # 2. Losing ARLF trade (must NOT guess "Hypothesis breakdown")
     loss_entry = {
         "strategy_id": "arlf_xauusd_long",
         "symbol": "XAUUSD",
@@ -396,9 +396,10 @@ def test_classify_trade_outcome_profit_and_loss_attribution() -> None:
         "filled_at": "2026-11-05T14:15:00Z",
     }
     loss_attrs = classify_trade_outcome(loss_entry)
-    assert loss_attrs["why_closed"] == "Hard Stop Loss triggered"
-    assert "Hypothesis breakdown" in loss_attrs["technical_reason"]
-    assert "US Session" in loss_attrs["fundamental_context"]
+    assert loss_attrs["why_closed"] == "STOP_LOSS (recorded exit code)"
+    assert "Hypothesis breakdown" not in loss_attrs["technical_reason"]
+    assert "exit=STOP_LOSS" in loss_attrs["technical_reason"]
+    assert "UTC hour 14:00" in loss_attrs["fundamental_context"]
 
 
 def test_format_journal_telegram_message() -> None:
@@ -411,11 +412,11 @@ def test_format_journal_telegram_message() -> None:
             "side": "LONG",
             "broker_exit_reason": 4,
             "realized_pnl": Decimal("-1.50"),
-            "broker_account": "10000000",
+            "broker_account": "50123456",
             "fee_currency": "USD",
         }
     ]
-    totals = [{"broker_account": "10000000", "currency": "USD", "net_realized_pnl": "-1.50"}]
+    totals = [{"broker_account": "50123456", "currency": "USD", "net_realized_pnl": "-1.50"}]
     start = datetime(2026, 11, 4, 17, 41, tzinfo=UTC)
     end = datetime(2026, 11, 5, 17, 41, tzinfo=UTC)
 
@@ -427,3 +428,5 @@ def test_format_journal_telegram_message() -> None:
     assert "Why Executed" in msg
     assert "Technical Reason" in msg
     assert "Fundamental Context" in msg
+    assert "50123456" not in msg
+    assert "***3456" in msg

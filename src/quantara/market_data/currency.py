@@ -41,6 +41,9 @@ class InstrumentSpecification:
     tick_size: Decimal = Decimal("0.00001")
     pip_size: Decimal = Decimal("0.0001")
     margin_rate: Decimal = Decimal("0.033333333333333333")  # Default 30:1 leverage (1/30)
+    spread_pips: Decimal = Decimal("1.0")
+    commission_bps: Decimal = Decimal("0.35")  # 0.35 bps per side (~$3.50 per $100k notional)
+    max_order_units: Decimal = Decimal("5000000.0")  # Sanity liquidity ceiling in base units
 
 
 # Standard institutional specification registry for Quantara target universe
@@ -53,6 +56,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.00001"),
         pip_size=Decimal("0.0001"),
         margin_rate=Decimal("0.033333333333333333"),
+        spread_pips=Decimal("0.8"),
+        commission_bps=Decimal("0.35"),
+        max_order_units=Decimal("5000000.0"),
     ),
     "GBP/USD": InstrumentSpecification(
         symbol="GBP/USD",
@@ -62,6 +68,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.00001"),
         pip_size=Decimal("0.0001"),
         margin_rate=Decimal("0.033333333333333333"),
+        spread_pips=Decimal("1.1"),
+        commission_bps=Decimal("0.35"),
+        max_order_units=Decimal("5000000.0"),
     ),
     "USD/JPY": InstrumentSpecification(
         symbol="USD/JPY",
@@ -71,6 +80,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.001"),
         pip_size=Decimal("0.01"),
         margin_rate=Decimal("0.033333333333333333"),
+        spread_pips=Decimal("0.9"),
+        commission_bps=Decimal("0.35"),
+        max_order_units=Decimal("5000000.0"),
     ),
     "USD/CAD": InstrumentSpecification(
         symbol="USD/CAD",
@@ -80,6 +92,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.00001"),
         pip_size=Decimal("0.0001"),
         margin_rate=Decimal("0.033333333333333333"),
+        spread_pips=Decimal("1.2"),
+        commission_bps=Decimal("0.35"),
+        max_order_units=Decimal("5000000.0"),
     ),
     "AUD/USD": InstrumentSpecification(
         symbol="AUD/USD",
@@ -89,6 +104,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.00001"),
         pip_size=Decimal("0.0001"),
         margin_rate=Decimal("0.033333333333333333"),
+        spread_pips=Decimal("1.0"),
+        commission_bps=Decimal("0.35"),
+        max_order_units=Decimal("5000000.0"),
     ),
     "XAU/USD": InstrumentSpecification(
         symbol="XAU/USD",
@@ -98,6 +116,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.01"),
         pip_size=Decimal("0.10"),
         margin_rate=Decimal("0.05"),  # 20:1 leverage for Gold
+        spread_pips=Decimal("2.5"),
+        commission_bps=Decimal("1.00"),
+        max_order_units=Decimal("1000.0"),
     ),
     "BTC/USD": InstrumentSpecification(
         symbol="BTC/USD",
@@ -107,6 +128,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.10"),
         pip_size=Decimal("1.00"),
         margin_rate=Decimal("0.50"),  # 2:1 leverage for Crypto
+        spread_pips=Decimal("25.0"),
+        commission_bps=Decimal("5.00"),
+        max_order_units=Decimal("25.0"),
     ),
     "ETH/USD": InstrumentSpecification(
         symbol="ETH/USD",
@@ -116,6 +140,9 @@ STANDARD_SPECS: dict[str, InstrumentSpecification] = {
         tick_size=Decimal("0.01"),
         pip_size=Decimal("0.10"),
         margin_rate=Decimal("0.50"),
+        spread_pips=Decimal("1.5"),
+        commission_bps=Decimal("5.00"),
+        max_order_units=Decimal("250.0"),
     ),
 }
 
@@ -287,3 +314,35 @@ class CurrencyConverter:
             market_quotes=market_quotes,
         )
         return gross_quote, gross_account
+
+
+def compute_instrument_execution_cost(
+    symbol: str,
+    fill_qty: Decimal,
+    fill_price: Decimal,
+    account_currency: str,
+    market_quotes: Mapping[str, Decimal],
+    commission_bps_override: Decimal | None = None,
+) -> tuple[Decimal, Decimal]:
+    """Compute per-side execution commission in quote currency and converted to account currency.
+
+    Ensures entry and exit fees use the exact same per-instrument model and converts
+    non-USD quote fees (e.g., JPY on USD/JPY) into the account reporting currency.
+    """
+    qty = _as_decimal(fill_qty, "fill_qty")
+    price = _as_decimal(fill_price, "fill_price")
+    spec = get_instrument_spec(symbol)
+    bps = (
+        _as_decimal(commission_bps_override, "commission_bps_override")
+        if commission_bps_override is not None
+        else spec.commission_bps
+    )
+    notional_quote = qty * price * spec.contract_size
+    fee_quote = notional_quote * (bps / Decimal("10000"))
+    fee_account = CurrencyConverter.convert(
+        amount=fee_quote,
+        from_currency=spec.quote_currency,
+        to_currency=account_currency,
+        market_quotes=market_quotes,
+    )
+    return fee_quote, fee_account
